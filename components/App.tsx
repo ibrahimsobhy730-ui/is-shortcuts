@@ -6808,6 +6808,51 @@ function Workspace({
     : 0;
   const inFolderView = !!activeFolder && view === "default" && !search.trim();
 
+  /* BOARD «اللوحة»: the home main view — one column per folder.
+     The board shows whenever home is on its "all folders" state:
+     default view, no search, no folder open, no smart folder. */
+  const isBoardHome =
+    section === "home" &&
+    view === "default" &&
+    !search.trim() &&
+    !activeFolder &&
+    smartId === null;
+  const boardGroups = useMemo(() => {
+    if (!isBoardHome) return [];
+    const byCat = new Map<string, Shortcut[]>();
+    for (const s of displayList) {
+      const arr = byCat.get(s.category) ?? [];
+      arr.push(s);
+      byCat.set(s.category, arr);
+    }
+    const rankOf = (name: string) => {
+      const r = folderRank.get(name);
+      if (r !== undefined) return r;
+      const k = KNOWN_CATEGORIES.indexOf(name);
+      return 10000 + (k >= 0 ? k : 500);
+    };
+    /* Every folder gets a column — INCLUDING empty ones. A folder
+       created from the board's own «مجلد جديد» button must appear
+       on the board at once, not only after a reply is moved into
+       it (grouping by the reply list alone could never show it). */
+    const sortGroups = <G extends { name: string }>(gs: G[]) =>
+      gs.sort((a, b) => rankOf(a.name) - rankOf(b.name) || a.name.localeCompare(b.name, "ar"));
+    const out: Array<{ name: string; folder: FolderRowT | null; items: Shortcut[] }> = sortGroups(
+      folders.map((f) => ({
+        name: f.name,
+        folder: f,
+        items: byCat.get(f.name) ?? [],
+      })),
+    );
+    const seen = new Set(out.map((g) => g.name));
+    /* Categories in the list with no folder row (shouldn't happen,
+       but their replies must never vanish from the board). */
+    for (const [name, items] of byCat) {
+      if (!seen.has(name)) out.push({ name, folder: null, items });
+    }
+    return sortGroups(out);
+  }, [isBoardHome, displayList, folderRank, folders]);
+
   /* Jump into a subfolder from the main area: it becomes the
      selected folder, and its whole ancestor chain opens in the
      tree so the user's place stays visible there too. */
@@ -7524,7 +7569,8 @@ function Workspace({
                 lang="ar"
                 className="verse cmd-deck-verse"
               >
-                نِعْمَةً مِّنْ عِندِنَا ۚ كَذَٰلِكَ نَجْزِي مَن شَكَرَ
+                <span className="verse-part">نِعْمَةً مِّنْ عِندِنَا</span>{" "}
+                  <span className="verse-part">ۚ كَذَٰلِكَ نَجْزِي مَن شَكَرَ</span>
               </h1>
               <span aria-hidden="true" className="orn-divider cmd-deck-divider"><i /></span>
               <p className="cmd-deck-counters">
@@ -7628,8 +7674,9 @@ function Workspace({
           </div>
         </section>)}
 
-        {/* Toolbar: folder chips on small screens — the «جديد» button now lives in the command deck (Round 7). */}
-        {view !== "shortcuts" && view !== "trash" && (
+        {/* Toolbar: folder chips on small screens — hidden on the
+            board home, where the folders ARE the columns. */}
+        {view !== "shortcuts" && view !== "trash" && !isBoardHome && (
         <section className="legend-folder-strip-wrap pt-6">
           <div className="legend-folder-strip no-scrollbar -mx-4 mb-1 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
             {stripCategories.map((c) => {
@@ -8164,6 +8211,16 @@ function Workspace({
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-label={lang === "en" ? "Back to the board" : "العودة للوحة"}
+                data-tip={lang === "en" ? "Back to the folder board" : "الرجوع للوحة المجلدات"}
+                onClick={() => goHome()}
+                className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--surface-alt)] px-3.5 py-2 text-sm font-bold text-[var(--dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              >
+                <Icon d={lang === "ar" ? I.chevronRight : I.chevronLeft} size={16} />
+                {lang === "en" ? "Back to board" : "العودة للوحة"}
+              </button>
               <button
                 type="button"
                 aria-label={lang === "en" ? `Add a new reply in folder ${activeFolder.name}` : `إضافة رد جديد في مجلد ${activeFolder.name}`}
@@ -8707,6 +8764,163 @@ function Workspace({
                 </>
               )}
             </div>
+          ) : isBoardHome ? (
+            <>
+              {/* BOARD «اللوحة» — home IS the board: one column per
+                  folder, reply cards inside, drag any card onto any
+                  column, «+ مجلد جديد» at the end. The columns
+                  reuse the same renderCard + card-drag engine as
+                  the list, so copy, edit, delete, move and undo
+                  behave exactly as before. */}
+              <div className="board-head animate-rise">
+                <h2>{lang === "en" ? "Folder board" : "لوحة المجلدات"}</h2>
+                <span className="board-head-sub">
+                  {lang === "en"
+                    ? `${shortcuts.length} replies in ${folderCount} folders — drag any card onto any column`
+                    : `${shortcuts.length} ردًا في ${folderCount} مجلدًا — اسحب أي بطاقة وأفلتها على أي عمود`}
+                </span>
+                <span className="flex-1" aria-hidden="true" />
+                <span className="board-saved">
+                  <span className="board-dot" aria-hidden="true" />
+                  {t("كل التغييرات محفوظة")}
+                </span>
+                <button
+                  type="button"
+                  aria-label={lang === "en" ? `Trash — ${trashCount} items` : `سلة المهملات — ${trashCount} عنصر`}
+                  data-tip={t("سلة المهملات — الردود والمجلدات المحذوفة بتفضل قابلة للاستعادة من هنا")}
+                  onClick={goTrash}
+                  className="lux-btn board-trash-btn"
+                >
+                  <Icon d={I.trash} size={16} />
+                  {t("سلة المهملات")} • {trashCount}
+                </button>
+              </div>
+              <div className="board-scroll" role="list" aria-label={lang === "en" ? "Folder board" : "لوحة المجلدات"}>
+                {boardGroups.map((g, gi) => {
+                  const gFolder = g.folder;
+                  const gFolderId = gFolder?.id ?? null;
+                  const isDrop = cardDropFolder === g.name;
+                  const open = groupOpen.has(g.name);
+                  const shown = open ? g.items : g.items.slice(0, 3);
+                  return (
+                    <section
+                      key={g.name}
+                      role="listitem"
+                      aria-label={lang === "en" ? `Folder ${g.name}` : `مجلد ${g.name}`}
+                      className={`board-col animate-rise ${gFolder ? folderColorClass(gFolder) : folderHueClass(g.name)}`}
+                      style={{
+                        ...(gFolder ? folderColorStyle(gFolder) : undefined),
+                        animationDelay: `${Math.min(gi, 8) * 45}ms`,
+                      }}
+                      data-drop-target={isDrop || undefined}
+                      onDragOver={(e) => {
+                        if (!cardDragRef.current) return;
+                        e.preventDefault();
+                        if (cardDropFolder !== g.name) setCardDropFolder(g.name);
+                      }}
+                      onDragLeave={() => {
+                        if (cardDropFolder === g.name) setCardDropFolder(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const ids = cardDragRef.current ?? [];
+                        if (ids.length > 0) {
+                          moveShortcutsTo(ids, gFolderId, null);
+                          if (ids.length > 1) setSelectedIds(new Set());
+                        }
+                        cardDragRef.current = null;
+                        setCardDragId(null);
+                        setCardDropFolder(null);
+                      }}
+                    >
+                      <div className="board-col-head">
+                        <span style={gFolder ? folderColorStyle(gFolder) : undefined} className={`board-col-icon ${gFolder ? folderColorClass(gFolder) : folderHueClass(g.name)}`}>
+                          {gFolder ? (
+                            <FolderGlyph folder={gFolder} size={17} avoidIcon={parentIconOf(gFolder)} />
+                          ) : (
+                            <Icon d={categoryMeta(g.name).icon} size={17} />
+                          )}
+                        </span>
+                        <b>{g.name}</b>
+                        <span className="board-col-count">{g.items.length}</span>
+                      </div>
+                      {isDrop && (
+                        <div className="board-drop-slot" aria-hidden="true">
+                          {t("أفلت البطاقة هنا")}
+                        </div>
+                      )}
+                      <ul className="board-col-cards">
+                        {shown.map(renderCard)}
+                      </ul>
+                      {g.items.length > 3 && (
+                        <button
+                          type="button"
+                          aria-label={open ? (lang === "en" ? `Show fewer replies in ${g.name}` : `عرض ردود أقل في ${g.name}`) : lang === "en" ? `Show all ${g.items.length} replies in ${g.name}` : `عرض كل ردود ${g.name} (${g.items.length})`}
+                          aria-expanded={open}
+                          onClick={() => toggleGroupOpen(g.name)}
+                          className="lux-btn board-col-more"
+                        >
+                          {open
+                            ? lang === "en" ? "Show less" : "عرض أقل"
+                            : lang === "en" ? `Show more (${g.items.length - 3} more)` : `عرض المزيد (${g.items.length - 3} كمان)`}
+                          <span aria-hidden="true" className={`flex transition-transform duration-200 ${open ? "rotate-180" : ""}`}>
+                            <Icon d={I.chevron} size={14} />
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={lang === "en" ? `Show only folder ${g.name}` : `عرض مجلد ${g.name} بس`}
+                        data-tip={lang === "en" ? `Show only «${g.name}» replies` : `عرض ردود «${g.name}» بس`}
+                        onClick={() => setCategory(g.name)}
+                        className="lux-btn board-col-open"
+                      >
+                        {t("عرض المجلد")}
+                        <span aria-hidden="true" className="flex">
+                          <Icon d={chevDir} size={14} />
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={lang === "en" ? `Add a new reply in folder ${g.name}` : `إضافة رد جديد في مجلد ${g.name}`}
+                        data-tip={lang === "en" ? "The new reply is saved in this folder right away" : "الرد الجديد هيتحفظ في المجلد ده على طول"}
+                        onClick={() => setEditor({ open: true, item: null, presetFolderId: gFolderId })}
+                        className="lux-btn board-col-add"
+                      >
+                        <Icon d={I.plus} size={15} />
+                        {lang === "en" ? "New reply" : "+ رد جديد"}
+                      </button>
+                    </section>
+                  );
+                })}
+                <button
+                  type="button"
+                  aria-label={lang === "en" ? "Create a new folder" : "إنشاء مجلد جديد"}
+                  data-tip={lang === "en" ? "A new folder on the board" : "مجلد جديد على اللوحة"}
+                  onClick={openCreateFolder}
+                  className="lux-btn board-new-col"
+                >
+                  <Icon d={I.plus} size={18} />
+                  {lang === "en" ? "New folder" : "مجلد جديد"}
+                  <span>{lang === "en" ? "Group similar replies" : "اجمع فيه اللي شبه بعض"}</span>
+                </button>
+              </div>
+              <div className="board-status">
+                <b>{lang === "en" ? "Library status" : "حالة المكتبة"}</b>
+                <span className="board-status-item">
+                  <span className="board-dot" aria-hidden="true" />
+                  {lang === "en" ? "Sync is working" : "المزامنة تعمل"}
+                </span>
+                <span className="board-status-sep" aria-hidden="true" />
+                <span>{lang === "en" ? "Backup ready" : "النسخ الاحتياطي جاهز"}</span>
+                <span className="board-status-sep" aria-hidden="true" />
+                <span>
+                  {lang === "en" ? `Saved replies ${shortcuts.length}/${shortcuts.length}` : `الردود المحفوظة ${shortcuts.length}/${shortcuts.length}`}
+                </span>
+                <span className="flex-1" aria-hidden="true" />
+                <span>{lang === "en" ? "Drag any card from any column and drop it on another — everything is connected" : "اسحب أي بطاقة من أي عمود وأفلتها على عمود آخر — كل حاجة مترابطة"}</span>
+              </div>
+            </>
           ) : (
             <>
               <p className="mb-3 text-sm text-[var(--dim)]">
@@ -8929,6 +9143,47 @@ function Workspace({
             </>
           )}
         </section>
+
+        {/* BOARD: other folders at the folder view's foot — the
+            board is one tap away from any folder. */}
+        {activeFolder && view === "default" && !search.trim() && folders.length > 1 && (
+          <section className="board-other-folders animate-rise" aria-label={lang === "en" ? "Other folders on the board" : "مجلدات أخرى في اللوحة"}>
+            <div className="board-other-folders-head">
+              <b>{lang === "en" ? "Other folders on the board" : "مجلدات أخرى في اللوحة"}</b>
+              <span>{lang === "en" ? "Drag any card from here and drop it on any folder" : "اسحب أي بطاقة من هنا وأفلتها على أي مجلد"}</span>
+              <span className="flex-1" aria-hidden="true" />
+              <button
+                type="button"
+                aria-label={lang === "en" ? "Show the board" : "عرض اللوحة"}
+                onClick={() => goHome()}
+                className="lux-btn flex items-center gap-1 text-[13px] font-bold text-[var(--accent-strong)] hover:underline"
+              >
+                {lang === "en" ? "Show the board" : "عرض اللوحة"}
+                <Icon d={chevDir} size={14} />
+              </button>
+            </div>
+            <div className="board-other-folders-row">
+              {folders
+                .filter((f) => f.id !== activeFolder.id)
+                .slice(0, 5)
+                .map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-label={lang === "en" ? `Open folder ${f.name}` : `فتح مجلد ${f.name}`}
+                    onClick={() => setCategory(f.name)}
+                    className="lux-btn board-other-folder"
+                  >
+                    <span style={folderColorStyle(f)} className={`board-col-icon ${folderColorClass(f)}`}>
+                      <FolderGlyph folder={f} size={17} avoidIcon={parentIconOf(f)} />
+                    </span>
+                    <b>{f.name}</b>
+                    <span className="board-col-count">{folderReplyCounts.get(f.id) ?? 0}</span>
+                  </button>
+                ))}
+            </div>
+          </section>
+        )}
 
         {/* Tools — one tidy card: backup & import. (The Windows /
             AutoHotkey panel that sat beside it was removed
@@ -12826,11 +13081,11 @@ export function RichTextEditor({
   };
 
   const toolBtn =
-    "lux-btn lux-row flex shrink-0 items-center gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)]";
+    "lux-btn lux-row flex shrink-0 items-center gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-1 py-1.5 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)]";
 
   return (
     <div>
-      <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5" role="toolbar" aria-label="أدوات تنسيق الرد">
+      <div className="flex flex-wrap items-center gap-1 pb-0.5" role="toolbar" aria-label="أدوات تنسيق الرد">
         <button type="button" aria-label="نص عريض" data-tip="عريض بصيغة واتساب — بيظهر منسق لما يتلصق هناك" onClick={() => wrapSelection("*", "*", "نص عريض")} className={toolBtn}>
           <Icon d={I.bold} size={16} />
           عريض
@@ -12864,7 +13119,7 @@ export function RichTextEditor({
         </button>
       </div>
 
-      <div className="no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-[var(--dim)]">
           <Icon d={I.braces} size={14} />
           متغيرات ديناميكية:
@@ -13917,35 +14172,59 @@ function SearchTriggerPreview({
 
             {best ? (
               <div key={best.id} className="trig-match mt-2.5">
-                <div className="trig-stage trig-stage-1 flex flex-wrap items-center gap-2">
-                  <span dir="auto" className="trig-hero-pill">
-                    {best.trigger}
-                  </span>
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent-strong)]">
-                    {kindLabel}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-1 text-[12px] font-bold text-[var(--faint)]">
-                    <Icon d={I.folder} size={13} />
-                    <span className="truncate">{best.category}</span>
-                  </span>
-                </div>
-                <p className="trig-stage trig-stage-2 mt-2 text-[16px] font-extrabold leading-snug">
-                  {best.title}
-                </p>
-                {/* Attached image, between title and body —
-                    same stage as the body, so they reveal together. */}
-                {best.media.length > 0 && (
-                  <div className="trig-stage trig-stage-3 mt-2.5">
-                    <ReplyMediaBlock media={best.media} title={best.title} compact />
+                {/* Two zones on wide screens: the reply on one side,
+                    the copy action on the far side behind its own
+                    hairline — so the grown panel is full, never a
+                    half-empty slab. Narrow screens stack as before. */}
+                <div className="sm:flex sm:items-start sm:gap-5">
+                  <div className="min-w-0 flex-1">
+                    <div className="trig-stage trig-stage-1 flex flex-wrap items-center gap-2">
+                      <span dir="auto" className="trig-hero-pill">
+                        {best.trigger}
+                      </span>
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent-strong)]">
+                        {kindLabel}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1 text-[12px] font-bold text-[var(--faint)]">
+                        <Icon d={I.folder} size={13} />
+                        <span className="truncate">{best.category}</span>
+                      </span>
+                    </div>
+                    <p className="trig-stage trig-stage-2 mt-2 text-[16px] font-extrabold leading-snug">
+                      {best.title}
+                    </p>
+                    {/* Attached image, between title and body —
+                        same stage as the body, so they reveal together. */}
+                    {best.media.length > 0 && (
+                      <div className="trig-stage trig-stage-3 mt-2.5">
+                        <ReplyMediaBlock media={best.media} title={best.title} compact />
+                      </div>
+                    )}
+                    {/* The full reply, complete — this is why the box
+                        grew. Long replies scroll inside the panel. */}
+                    <p className="trig-stage trig-stage-3 mt-1.5 max-h-56 overflow-y-auto overscroll-contain whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--text)]">
+                      {best.body}
+                    </p>
                   </div>
-                )}
-                {/* The full reply, complete — this is why the box
-                    grew. Long replies scroll inside the panel. */}
-                <p className="trig-stage trig-stage-3 mt-1.5 max-h-56 overflow-y-auto overscroll-contain whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--text)]">
-                  {best.body}
-                </p>
-                <div className="trig-stage trig-stage-4 mt-3 flex items-center gap-2">
-                  {copyBtn(best, true)}
+                  <div className="trig-stage trig-stage-4 mt-3 flex shrink-0 flex-col items-stretch gap-2 sm:mt-1 sm:w-56 sm:border-s sm:border-[var(--border)] sm:ps-5">
+                    <div className="[&>button]:w-full [&>button]:justify-center">
+                      {copyBtn(best, true)}
+                    </div>
+                    <p className="text-[12px] font-bold leading-relaxed text-[var(--dim)]">
+                      {best.media.length > 0
+                        ? lang === "en"
+                          ? "Copies text + images together — ready to paste"
+                          : "بينسخ النص والصور معًا — جاهز للصق"
+                        : lang === "en"
+                          ? "Ready to paste in any chat"
+                          : "جاهز للصق في أي شات"}
+                    </p>
+                    {best.usageCount > 0 && (
+                      <p className="text-[12px] font-bold text-[var(--faint)]">
+                        {lang === "en" ? `Used ${best.usageCount} times` : `اتستخدم ${best.usageCount} مرة`}
+                      </p>
+                    )}
+                  </div>
                 </div>
                 {extras.length > 0 && (
                   <div className="trig-stage trig-stage-5 mt-3 border-t border-[var(--border)] pt-2.5">

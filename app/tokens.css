@@ -8210,3 +8210,185 @@ html[dir="rtl"] .legend-sheet { animation-name: legend-sheet-in-rtl; }
 .tree-node[data-drop-inside="true"] {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
 }
+
+/* ============ BOARD «اللوحة» — folders as columns (2026-11-30) ============
+   The owner picked the BOARD structure and approved its full preview
+   set («ابني الموقع كامل بنفس الشكل» + «وطوره اكتر»). The board is
+   the home main view: one column per folder, reply cards inside,
+   drag a card onto any column, «+ مجلد جديد» at the end. Luxury
+   through craft only: ONE fine real-gold hairline per screen
+   (the polish-pass rule — "gold only tiny hairlines"), tinted
+   top accents per column (each folder's own --fhue), hairline
+   footers, deep soft shadows. NO glow layer, NO sheen. ============ */
+:root, :root[data-theme="light"] { --board-gold: #c9a227; --board-green: oklch(0.60 0.15 160); }
+:root[data-theme="dark"] { --board-gold: #d9b64a; --board-green: oklch(0.74 0.13 160); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --board-gold: #d9b64a; --board-green: oklch(0.74 0.13 160); }
+}
+
+/* One fine gold hairline under the verse: the deck's ornamental
+   divider turns gold (it is deck-only, so nothing else changes). */
+.cmd-deck-divider::before { background: linear-gradient(to left, var(--board-gold), transparent); }
+.cmd-deck-divider::after { background: linear-gradient(to right, var(--board-gold), transparent); }
+.cmd-deck-divider > i { background: var(--board-gold); }
+
+/* The verse must never wrap awkwardly at narrow widths. */
+.cmd-deck-verse, .cmd-deck-strip-verse { text-wrap: balance; }
+
+/* The grown search preview wears the gold hairline on its top
+   edge (the wrap only carries the line while the preview is open). */
+.legend-preview-wrap:has(.search-trig-expand-open) { position: relative; }
+.legend-preview-wrap:has(.search-trig-expand-open)::before {
+  content: ""; position: absolute; top: 0; left: 24px; right: 24px; height: 3px; z-index: 2;
+  background: linear-gradient(90deg, transparent, var(--board-gold) 20%, var(--board-gold) 80%, transparent);
+  border-radius: 3px; pointer-events: none;
+}
+
+/* Page heads (trash, shortcuts, history): the same fine gold
+   hairline under the title row. */
+.legend-page-head { position: relative; }
+.legend-page-head::after {
+  content: ""; position: absolute; bottom: -8px; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--board-gold) 75%, transparent) 20%, color-mix(in srgb, var(--board-gold) 75%, transparent) 80%, transparent);
+  pointer-events: none;
+}
+
+/* Auth card: the gold hairline on its top edge. (.auth-r8 hides
+   the card's pseudos by default — this later, equally specific
+   rule re-enables ::before for the hairline only.) */
+.auth-r8 .auth-form-card { position: relative; }
+.auth-r8 .auth-form-card::before {
+  display: block; content: ""; position: absolute; top: 0; left: 28px; right: 28px; height: 3px; z-index: 1;
+  background: linear-gradient(90deg, transparent, var(--board-gold) 15%, var(--board-gold) 85%, transparent);
+  border-radius: 3px; pointer-events: none;
+}
+
+/* ---- Board header: title + live counts + saved state + trash ---- */
+.board-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+.board-head h2 { font-size: 22px; font-weight: 800; line-height: 1.3; }
+.board-head-sub { font-size: 13.5px; color: var(--dim); font-weight: 700; }
+.board-saved { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 800; color: var(--board-green); white-space: nowrap; }
+.board-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--board-green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-green) 18%, transparent); }
+.board-trash-btn {
+  display: flex; align-items: center; gap: 7px; border-radius: 999px; padding: 8px 14px;
+  font-size: 13.5px; font-weight: 800; color: var(--accent-strong);
+  background: var(--accent-soft); border: 1px solid var(--border); cursor: pointer;
+}
+.board-trash-btn:hover { border-color: var(--accent); }
+
+/* ---- Board scroller: horizontal, all 11 folders, fade at the
+   far (inline-end) edge as the hint that more columns wait. ---- */
+.board-scroll {
+  display: flex; align-items: stretch; gap: 12px;
+  overflow-x: auto; overflow-y: hidden;
+  margin-top: 12px; padding: 2px 2px 8px;
+  scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 64px);
+  mask-image: linear-gradient(to right, transparent 0, #000 64px);
+}
+.board-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- Board column: glass, tinted top accent from the folder's
+   own --fhue (chosen colour or name-hash hue), deep soft shadow. ---- */
+.board-col {
+  flex: none; width: 264px;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-top: 3px solid var(--fhue, var(--accent));
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-line);
+}
+.board-col[data-drop-target="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-3);
+}
+.board-col-head { display: flex; align-items: center; gap: 8px; }
+.board-col-icon {
+  width: 32px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fhue, var(--accent)) 14%, var(--surface));
+  color: color-mix(in srgb, var(--fhue, var(--accent)) 80%, var(--text));
+}
+.board-col-head b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-col-count {
+  font-size: 12.5px; font-weight: 800; color: var(--accent-strong); background: var(--accent-soft);
+  border-radius: 999px; padding: 3px 9px; white-space: nowrap; margin-inline-start: auto;
+}
+.board-drop-slot {
+  border: 2px dashed var(--accent); border-radius: 14px; padding: 16px 12px;
+  text-align: center; font-size: 13.5px; font-weight: 800; color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.board-col-cards { display: flex; flex-direction: column; gap: 10px; flex: 1; list-style: none; margin: 0; padding: 0; }
+.board-col-cards .reply-card { width: 100%; }
+.board-col-more, .board-col-open, .board-col-add {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%;
+  border-radius: 999px; padding: 9px 12px; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.board-col-more {
+  border: 1px solid var(--border); background: var(--surface); color: var(--accent-strong);
+}
+.board-col-more:hover { border-color: var(--accent); }
+.board-col-open {
+  border: 0; background: transparent; color: var(--accent-strong);
+}
+.board-col-open:hover { background: var(--accent-soft); }
+.board-col-add {
+  border: 0; background: transparent; color: var(--accent-strong);
+  border-top: 1px solid var(--border); border-radius: 0; padding-top: 12px;
+}
+.board-col-add:hover { background: var(--surface-alt); }
+
+/* ---- «+ مجلد جديد» dashed column at the board's end ---- */
+.board-new-col {
+  flex: none; width: 168px; min-height: 220px; border-radius: 18px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  color: var(--accent-strong); font-family: inherit; font-size: 15px; font-weight: 800;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  cursor: pointer;
+}
+.board-new-col:hover { background: var(--accent-soft); border-color: var(--accent); }
+.board-new-col span:last-child { font-size: 12.5px; color: var(--dim); font-weight: 700; }
+
+/* ---- Board status bar: library health, hairline-separated ---- */
+.board-status {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 14px;
+  font-size: 12.5px; font-weight: 700; color: var(--dim); padding: 10px 4px 0;
+}
+.board-status > b { color: var(--accent-strong); font-size: 13px; }
+.board-status-item { display: flex; align-items: center; gap: 6px; }
+.board-status-sep { width: 1px; height: 14px; background: var(--border-strong); }
+
+/* ---- «مجلدات أخرى في اللوحة» strip at the folder view's foot ---- */
+.board-other-folders {
+  margin-top: 20px; padding: 14px 16px; border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-line);
+}
+.board-other-folders-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.board-other-folders-head b { font-size: 15px; }
+.board-other-folders-head span { font-size: 12.5px; color: var(--dim); font-weight: 700; }
+.board-other-folders-row { display: flex; gap: 10px; margin-top: 10px; overflow-x: auto; padding-bottom: 2px; }
+.board-other-folder {
+  flex: 1; min-width: 150px; display: flex; align-items: center; gap: 9px;
+  background: var(--surface-alt); border: 1px solid var(--border); border-radius: 13px;
+  padding: 10px 12px; cursor: pointer; font-family: inherit; text-align: start;
+}
+.board-other-folder:hover { border-color: var(--accent); }
+.board-other-folder b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-other-folder .board-col-icon { width: 30px; height: 30px; border-radius: 9px; }
+.board-other-folder .board-col-count { margin-inline-start: auto; }
+
+/* ---- Stacked board at narrow widths: columns become sections ---- */
+@media (max-width: 640px) {
+  .board-scroll { flex-direction: column; overflow-x: visible; -webkit-mask-image: none; mask-image: none; }
+  .board-col, .board-new-col { width: 100%; }
+  .board-new-col { min-height: 0; padding: 18px; flex-direction: row; }
+  .board-head h2 { font-size: 20px; }
+}
+
+/* Verse halves never split: each half is one nowrap unit, so the
+   only allowed break is BETWEEN the two halves — the U+06DA pause
+   mark can never strand alone at a line edge at narrow widths. */
+.verse-part { white-space: nowrap; }
