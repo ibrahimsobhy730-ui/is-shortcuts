@@ -814,7 +814,7 @@ export function EditorModal({
                   )}
                 {triggerSuggestions.length > 0 && (
                   <span className="mt-2 block">
-                    <span className="flex flex-wrap items-center gap-1.5 pb-0.5">
+                    <span className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                       <span className="shrink-0 text-[12px] font-bold text-[var(--faint)]">
                         اقتراحات:
                       </span>
@@ -841,7 +841,7 @@ export function EditorModal({
                 </span>
                 <RichTextEditor value={body} onChange={setBody} />
                 {extractVariables(body).length > 0 && (
-                  <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--dim)]">
+                  <p className="no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 text-xs font-semibold text-[var(--dim)]">
                     <span className="editor-label-icon shrink-0">
                       <Icon d={I.braces} size={14} />
                     </span>
