@@ -42,6 +42,7 @@ export function DetailsPanel({
   onDelete,
   onMove,
   onSaveTrigger,
+  onCreateFolder,
   takenTriggers = [],
 }: {
   item: Shortcut;
@@ -56,6 +57,8 @@ export function DetailsPanel({
   onDelete: () => void;
   onMove: (folderId: number | null) => void;
   onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
+  /* Opens the create-folder modal from the move menu. */
+  onCreateFolder?: () => void;
   /* The user's OTHER triggers — the client-side duplicate check
      inside the trigger pill. */
   takenTriggers?: string[];
@@ -376,6 +379,7 @@ export function DetailsPanel({
           onMove={onMove}
           variant="field"
           subject={item.title}
+          onCreateFolder={onCreateFolder}
         />
       </div>
     </div>

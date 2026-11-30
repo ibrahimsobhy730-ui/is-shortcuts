@@ -32,9 +32,9 @@
   --space-12: 48px; --space-16: 64px;
 
   /* ---- Radius — مقياس واسع انسيابي (زجاج المستقبل) ---- */
-  --r-xs: 10px; --r-sm: 14px; --r-md: 20px; --r-lg: 26px; --r-xl: 32px; --r-full: 999px;
-  --radius: 22px;
-  --radius-sm: 12px; --radius-md: 22px; --radius-lg: 30px; --radius-full: 999px;
+  --r-xs: 14px; --r-sm: 14px; --r-md: 20px; --r-lg: 28px; --r-xl: 28px; --r-full: 999px;
+  --radius: 20px;
+  --radius-sm: 14px; --radius-md: 20px; --radius-lg: 28px; --radius-full: 999px;
 
   /* ---- Fluid type ---- */
   --fs-display: clamp(21px, 1.15rem + 0.7vw, 26px);
@@ -43,15 +43,17 @@
   --fs-title: clamp(16px, 1rem + 0.4vw, 19px);
   --fs-card: clamp(16px, 0.98rem + 0.2vw, 17px);
   --fs-body: clamp(14px, 0.88rem + 0.2vw, 15px);
-  --fs-caption: clamp(11.5px, 0.72rem + 0.2vw, 12.5px);
+  --fs-caption: clamp(12px, 0.72rem + 0.2vw, 12.5px);
   --fs-meta: clamp(12px, 0.74rem + 0.12vw, 13px);
   --fs-floor: 12px;
   --fs-nav: 13.5px;
 
   /* ---- Motion — منحنيات حرفية فقط (لا متغيرات داخل الحركات) ---- */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-lux: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: var(--ease);
+  --ease-spring: var(--ease);
+  --ease-lux: var(--ease);
+  --dur-press: 120ms; --dur-hover: 200ms; --dur-enter: 320ms; --dur-stage: 480ms;
   --dur-press: 120ms; --dur-1: 120ms;
   --dur: 180ms;       --dur-2: 180ms;
   --dur-3: 240ms;
@@ -64,15 +66,7 @@
   /* ---- Z scale ---- */
   --z-panel: 40; --z-modal: 50; --z-menu: 70; --z-toast: 80;
 
-  /* ---- Hero deck (dark command deck, both themes) — full redesign ---- */
-  --deck-bg: linear-gradient(155deg, #0a1230 0%, #0d1e4a 52%, #12407e 100%);
-  --deck-text: oklch(0.97 0.012 250);
-  --deck-dim: oklch(0.82 0.035 252);
-  --deck-faint: oklch(0.66 0.04 253);
-  --deck-border: oklch(1 0 0 / 0.16);
-  --deck-search-bg: oklch(1 0 0 / 0.10);
-  --deck-search-border: oklch(1 0 0 / 0.30);
-  --deck-glow: 0 24px 60px -20px rgb(37 99 235 / 0.55);
+  /* LEGENDARY «النُّور»: no deck — the Ink Bar is the one dark object. */
 }
 
 /* ============================================================
@@ -89,15 +83,16 @@
   --shadow-hover: var(--shadow-3);
   --shadow-pop: var(--shadow-5);
   --focus: var(--accent);
-  --gold: var(--accent);
-  --gold-bright: var(--accent-strong);
-  --gold-soft: var(--accent-soft);
+  --gold-hairline: #C9A227;
+  --gold: #C9A227;
+  --gold-bright: #C9A227;
+  --gold-soft: color-mix(in srgb, #C9A227 12%, transparent);
   /* النحاسي أُلغي من الهوية نهائيًا: أي إشارة قديمة له تقع على
      لون التمييز نفسه. الذهبي الوحيد الباقي نجمة المفضلة. */
-  --brass: var(--accent);
-  --brass-strong: var(--accent-strong);
-  --brass-soft: var(--accent-soft);
-  --brass-line: color-mix(in srgb, var(--accent) 40%, transparent);
+  --brass: #C9A227;
+  --brass-strong: #C9A227;
+  --brass-soft: color-mix(in srgb, #C9A227 12%, transparent);
+  --brass-line: #C9A227;
   /* التدرّج الحيّ الواحد: أزرق ملكي ← سماوي — يبني الزر
      الأساسي والعناصر النشطة وحواف الألواح المضيئة. طرفه
      الفاتح --grad-end: سماوي للهوية الزرقاء، وللألوان
@@ -115,21 +110,25 @@
   --logo-hi: oklch(from var(--accent) 0.66 0.145 h);
   --logo-mid: oklch(from var(--accent) 0.55 0.16 h);
   --logo-lo: oklch(from var(--accent) 0.44 0.145 h);
-  --bg: oklch(0.94 0.02 252);
-  --surface: oklch(1 0 0 / 0.97);
+  --bg: #FAFBFF;
+  --surface: #FFFFFF;
+  --hairline: #E6EAF4;
+  --ink-secondary: #5A6B8C;
+  --ink-slab: linear-gradient(135deg, #0B1530 0%, color-mix(in srgb, var(--accent) 45%, #12224F) 100%);
+  --paper-card: #FFFFFF;
   --surface-alt: oklch(0.945 0.02 252 / 0.82);
-  --surface-elevated: oklch(1 0 0 / 0.99);
+  --surface-elevated: #FFFFFF;
   --surface-hover: oklch(0.935 0.028 252 / 0.98);
   --surface-selected: oklch(0.895 0.055 256 / 0.97);
   --surface-pressed: oklch(0.885 0.055 256 / 0.94);
   --bg-sidebar: oklch(1 0 0 / 0.88);
-  --ink: oklch(0.21 0.06 264);
-  --text: oklch(0.21 0.06 264);
-  --dim: oklch(0.42 0.05 260);
+  --ink: #0B1530;
+  --text: #0B1530;
+  --dim: #5A6B8C;
   --faint: oklch(0.54 0.04 256);
   --text-disabled: oklch(0.68 0.03 252);
   --silver: oklch(0.84 0.024 250);
-  --border: oklch(0.855 0.026 252 / 0.9);
+  --border: #E6EAF4;
   --border-strong: oklch(0.58 0.055 254);
   --cyan: oklch(0.66 0.14 205);
   --cyan-soft: oklch(0.93 0.045 205);
@@ -137,7 +136,7 @@
   --success-ink: oklch(1 0 0);
   --warning: oklch(0.58 0.13 75);
   --warning-soft: oklch(0.95 0.05 88);
-  --danger: oklch(0.54 0.2 25);
+  --danger: #DC2626;
   --danger-soft: oklch(0.95 0.032 26);
   --favorite: oklch(0.62 0.17 252);
   --favorite-soft: oklch(0.95 0.05 252);
@@ -149,14 +148,8 @@
   --glass-line: oklch(1 0 0 / 0.7);
   --on-grad: oklch(1 0 0);
   --shadow-1: 0 1px 2px oklch(0.30 0.08 262 / 0.07);
-  --shadow-2:
-    0 1px 2px oklch(0.30 0.08 262 / 0.08),
-    0 6px 18px -8px oklch(0.30 0.08 262 / 0.16),
-    0 22px 44px -20px oklch(0.35 0.10 262 / 0.28);
-  --shadow-3:
-    0 2px 4px oklch(0.30 0.08 262 / 0.08),
-    0 16px 34px -12px oklch(0.35 0.10 262 / 0.24),
-    0 40px 72px -28px oklch(0.40 0.12 258 / 0.36);
+  --shadow-2: 0 8px 30px -12px rgb(11 21 48 / 0.12);
+  --shadow-3: 0 16px 40px -16px rgb(11 21 48 / 0.18);
   --shadow-4:
     0 10px 22px oklch(0.28 0.08 262 / 0.10),
     0 52px 96px -32px oklch(0.32 0.10 262 / 0.36);
@@ -164,9 +157,9 @@
     0 12px 26px oklch(0.26 0.08 262 / 0.12),
     0 60px 112px -28px oklch(0.30 0.10 262 / 0.46);
   --glow-accent: 0 16px 40px -12px color-mix(in srgb, var(--accent) 55%, transparent);
-  --accent: oklch(0.52 0.185 262);
-  --accent-strong: oklch(0.44 0.17 264);
-  --accent-soft: oklch(0.895 0.06 256);
+  --accent: #1D4ED8;
+  --accent-strong: #1E40AF;
+  --accent-soft: #E8EEFE;
   --accent-ink: oklch(1 0 0);
   /* لون حبّة الاختصار الثابت — NEBULA ملكي ← سماوي، لا يتبع
      لون التمييز المختار (الأخضر/الفيروزي كان بيحوّل الحبّة
@@ -188,21 +181,25 @@
   --logo-hi: oklch(from var(--accent) 0.84 0.10 h);
   --logo-mid: oklch(from var(--accent) 0.76 0.125 h);
   --logo-lo: oklch(from var(--accent) 0.66 0.13 h);
-  --bg: oklch(0.082 0.03 264);
-  --surface: oklch(0.155 0.034 262 / 0.82);
+  --bg: #060B18;
+  --surface: #0C1526;
+  --hairline: rgb(255 255 255 / 0.09);
+  --ink-secondary: #93A4C8;
+  --ink-slab: #101D38;
+  --paper-card: #F4F7FF;
   --surface-alt: oklch(0.20 0.038 260 / 0.78);
-  --surface-elevated: oklch(0.185 0.036 261 / 0.92);
+  --surface-elevated: #111E36;
   --surface-hover: oklch(0.195 0.038 260 / 0.88);
   --surface-selected: oklch(0.30 0.08 256 / 0.55);
   --surface-pressed: oklch(0.34 0.09 256 / 0.6);
-  --bg-sidebar: oklch(0.125 0.032 263 / 0.72);
-  --ink: oklch(0.94 0.014 250);
-  --text: oklch(0.94 0.014 250);
-  --dim: oklch(0.76 0.034 252);
+  --bg-sidebar: #0A1224;
+  --ink: #EDF2FF;
+  --text: #EDF2FF;
+  --dim: #93A4C8;
   --faint: oklch(0.63 0.034 253);
   --text-disabled: oklch(0.48 0.03 254);
   --silver: oklch(0.31 0.045 256);
-  --border: oklch(1 0 0 / 0.10);
+  --border: rgb(255 255 255 / 0.09);
   --border-strong: oklch(1 0 0 / 0.22);
   --cyan: oklch(0.83 0.125 200);
   --cyan-soft: oklch(0.83 0.125 200 / 0.15);
@@ -210,7 +207,7 @@
   --success-ink: oklch(0.15 0.03 160);
   --warning: oklch(0.84 0.13 84);
   --warning-soft: oklch(0.84 0.13 84 / 0.14);
-  --danger: oklch(0.73 0.155 22);
+  --danger: #F87171;
   --danger-soft: oklch(0.73 0.155 22 / 0.14);
   --favorite: oklch(0.85 0.145 252);
   --favorite-soft: oklch(0.85 0.145 252 / 0.15);
@@ -238,9 +235,9 @@
     0 60px 112px -28px oklch(0 0 0 / 0.86),
     0 12px 26px oklch(0 0 0 / 0.46);
   --glow-accent: 0 16px 40px -12px color-mix(in srgb, var(--accent) 50%, transparent);
-  --accent: oklch(0.74 0.135 256);
-  --accent-strong: oklch(0.83 0.095 252);
-  --accent-soft: oklch(0.74 0.135 256 / 0.16);
+  --accent: #60A5FA;
+  --accent-strong: #3B82F6;
+  --accent-soft: rgb(96 165 250 / 0.14);
   --accent-ink: oklch(0.13 0.03 258);
   /* حبّة الاختصار ليلًا — نفس الملكي ← سماوي الثابت. */
   --trig: #73b1ff;
@@ -7403,3 +7400,967 @@ summary:focus-visible {
   color: var(--dim);
 }
 .auth-r8-guide-close:hover { color: var(--text); border-color: var(--accent); }
+
+/* ============================================================
+   BLUE DEVELOPED «الأزرق المطوَّر» (2026-11-30) — تطوير شامل
+   على تصميم v91 الأزرق (NEBULA)، بأمر المالك: «عايز انبهر».
+   يأتي أخيرًا في الملف فيفوز على كل ما قبله بنفس المحدّدات.
+
+   قواعد صارمة (من البريف نفسه):
+   · الانبهار من الحِرفة لا من البريق: لا حلقات متوهجة حول
+     البحث، لا لمعة (sheen) تعبر البطاقات، لا توهّج منتشر —
+     اللمعات المتحركة في القاعدة (search-trig-panel::after
+     وtrig-hero-pill::after وcmd-deck-glow::after) تظل مخفية
+     كما كانت في LEGENDARY. العمق زجاجي ثابت، والتدرّج الأزرق
+     الملكي ← السماوي (#1c40aa → #1668c4 → #2b7cd3) هو البطل.
+   · نفس أسماء الكلاسات ونفس المنطق: لا يتغير أي سلوك، فقط
+     الألوان والأسطح والتباين والترتيب البصري.
+   · يبقى من LEGENDARY ما هو بنية لا ذوق: معمارية الدخول
+     بلا تمرير، الستارة بلا تمويه، أرضية 12px، شبكة
+     المفاتيح الضيقة، والألواح المنزلقة من الطرف.
+   ============================================================ */
+
+/* ---- TOKEN LOCK (blue): قيم v91 الفعّالة، بنفس حيلة
+   chunk 8 — هذه القواعد أخيرة وبنفس المحدّدات فتفوز على
+   كل كتل التوكنز السابقة (2133 و4063 وغيرها). نظام التمييز
+   [data-accent] لا يُمسّ إطلاقًا: محدّداته أعلى فيفوز على
+   --accent* كما كان. ---- */
+:root, :root[data-theme="light"] {
+  --bg: oklch(0.94 0.02 252);
+  --surface: oklch(1 0 0 / 0.86);
+  --surface-alt: oklch(0.945 0.02 252 / 0.82);
+  --surface-elevated: oklch(1 0 0 / 0.94);
+  --surface-hover: oklch(0.955 0.018 252 / 0.92);
+  --surface-selected: oklch(0.915 0.045 256 / 0.92);
+  --surface-pressed: oklch(0.885 0.055 256 / 0.94);
+  --bg-sidebar: oklch(1 0 0 / 0.62);
+  --ink: oklch(0.21 0.06 264);
+  --text: oklch(0.21 0.06 264);
+  --dim: oklch(0.42 0.05 260);
+  --faint: oklch(0.54 0.04 256);
+  --ink-secondary: oklch(0.42 0.05 260);
+  --border: oklch(0.855 0.026 252 / 0.9);
+  --border-strong: oklch(0.68 0.05 254);
+  --hairline: oklch(0.855 0.026 252 / 0.9);
+  --cyan: oklch(0.66 0.14 205);
+  --cyan-soft: oklch(0.93 0.045 205);
+  --danger: oklch(0.54 0.2 25);
+  --danger-soft: oklch(0.95 0.032 26);
+  --favorite: oklch(0.64 0.16 82);
+  --favorite-soft: oklch(0.95 0.05 88);
+  /* الذهبي/النحاسي في v91 كانا اسمين مستعارين للتمييز نفسه —
+     أي أثر ذهبي في الواجهة يعود أزرق. النجمة وحدها تبقى
+     كهرمانية (--favorite). */
+  --gold: var(--accent);
+  --gold-bright: var(--accent-strong);
+  --gold-soft: var(--accent-soft);
+  --gold-hairline: color-mix(in srgb, var(--accent) 45%, transparent);
+  --brass: var(--accent);
+  --brass-strong: var(--accent-strong);
+  --brass-soft: var(--accent-soft);
+  --brass-line: color-mix(in srgb, var(--accent) 40%, transparent);
+  --glass-bg: oklch(1 0 0 / 0.72);
+  --glass-border: oklch(0.82 0.03 252 / 0.85);
+  --glass-line: oklch(1 0 0 / 0.7);
+  --scrim: oklch(0.16 0.05 264 / 0.5);
+  --shadow-1: 0 1px 2px oklch(0.30 0.08 262 / 0.07);
+  --shadow-2:
+    0 1px 2px oklch(0.30 0.08 262 / 0.05),
+    0 6px 18px -8px oklch(0.30 0.08 262 / 0.10),
+    0 22px 44px -20px oklch(0.35 0.10 262 / 0.18);
+  --shadow-3:
+    0 2px 4px oklch(0.30 0.08 262 / 0.05),
+    0 16px 34px -12px oklch(0.35 0.10 262 / 0.16),
+    0 40px 72px -28px oklch(0.40 0.12 258 / 0.26);
+  --shadow-4:
+    0 10px 22px oklch(0.28 0.08 262 / 0.10),
+    0 52px 96px -32px oklch(0.32 0.10 262 / 0.36);
+  --shadow-5:
+    0 12px 26px oklch(0.26 0.08 262 / 0.12),
+    0 60px 112px -28px oklch(0.30 0.10 262 / 0.46);
+}
+:root[data-theme="dark"] {
+  --bg: oklch(0.075 0.026 266);
+  --surface: oklch(0.155 0.034 262 / 0.82);
+  --surface-alt: oklch(0.20 0.038 260 / 0.78);
+  --surface-elevated: oklch(0.185 0.036 261 / 0.92);
+  --surface-hover: oklch(0.195 0.038 260 / 0.88);
+  --surface-selected: oklch(0.30 0.08 256 / 0.55);
+  --surface-pressed: oklch(0.34 0.09 256 / 0.6);
+  --bg-sidebar: oklch(0.125 0.032 263 / 0.72);
+  --ink: oklch(0.94 0.014 250);
+  --text: oklch(0.94 0.014 250);
+  --dim: oklch(0.76 0.034 252);
+  --faint: oklch(0.63 0.034 253);
+  --ink-secondary: oklch(0.76 0.034 252);
+  --border: oklch(1 0 0 / 0.10);
+  --border-strong: oklch(1 0 0 / 0.22);
+  --hairline: oklch(1 0 0 / 0.10);
+  --cyan: oklch(0.82 0.115 202);
+  --cyan-soft: oklch(0.83 0.125 200 / 0.15);
+  --danger: oklch(0.73 0.155 22);
+  --danger-soft: oklch(0.73 0.155 22 / 0.14);
+  --favorite: oklch(0.85 0.145 86);
+  --favorite-soft: oklch(0.85 0.145 86 / 0.15);
+  --gold: var(--accent);
+  --gold-bright: var(--accent-strong);
+  --gold-soft: var(--accent-soft);
+  --gold-hairline: color-mix(in srgb, var(--accent) 45%, transparent);
+  --brass: var(--accent);
+  --brass-strong: var(--accent-strong);
+  --brass-soft: var(--accent-soft);
+  --brass-line: color-mix(in srgb, var(--accent) 40%, transparent);
+  --glass-bg: oklch(0.15 0.034 261 / 0.78);
+  --glass-border: oklch(1 0 0 / 0.12);
+  --glass-line: oklch(1 0 0 / 0.08);
+  --scrim: oklch(0.03 0.015 264 / 0.7);
+  --shadow-1: 0 1px 2px oklch(0 0 0 / 0.42);
+  --shadow-2:
+    inset 0 1px 0 oklch(1 0 0 / 0.05),
+    0 1px 2px oklch(0 0 0 / 0.44),
+    0 22px 44px -20px oklch(0 0 0 / 0.6);
+  --shadow-3:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    0 2px 4px oklch(0 0 0 / 0.44),
+    0 40px 72px -28px oklch(0 0 0 / 0.72);
+  --shadow-4:
+    0 10px 22px oklch(0 0 0 / 0.52),
+    0 52px 96px -32px oklch(0 0 0 / 0.76);
+  --shadow-5:
+    inset 0 1px 0 oklch(1 0 0 / 0.08),
+    0 60px 112px -28px oklch(0 0 0 / 0.86),
+    0 12px 26px oklch(0 0 0 / 0.46);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(0.075 0.026 266);
+    --bg-sidebar: oklch(0.125 0.032 263 / 0.72);
+  }
+}
+
+/* ---- Ground: السديم الأزرق الهادئ يعود (ثابت بلا انجراف
+   — القاعدة نفسها أزالت الحركة اللانهائية في #7). قاعدة
+   .app-shell::before عند 2140 ترسمه؛ هنا نعيد تأكيده فقط
+   حتى لا يبقى أي أثر لإخفاء LEGENDARY. ---- */
+.app-shell { background: var(--bg); }
+.app-shell::before {
+  display: block;
+  background:
+    radial-gradient(560px 420px at 12% 6%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
+    radial-gradient(640px 480px at 88% 2%, color-mix(in srgb, var(--cyan) 10%, transparent), transparent 65%),
+    radial-gradient(760px 560px at 80% 98%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%),
+    radial-gradient(520px 420px at 6% 94%, oklch(0.62 0.14 300 / 0.05), transparent 65%);
+  animation: none;
+}
+:root[data-theme="dark"] .app-shell::before {
+  background:
+    radial-gradient(560px 420px at 12% 6%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 65%),
+    radial-gradient(640px 480px at 88% 2%, color-mix(in srgb, var(--cyan) 15%, transparent), transparent 65%),
+    radial-gradient(760px 560px at 80% 98%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 65%),
+    radial-gradient(520px 420px at 6% 94%, oklch(0.62 0.14 300 / 0.09), transparent 65%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app-shell::before {
+    background:
+      radial-gradient(560px 420px at 12% 6%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 65%),
+      radial-gradient(640px 480px at 88% 2%, color-mix(in srgb, var(--cyan) 15%, transparent), transparent 65%),
+      radial-gradient(760px 560px at 80% 98%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 65%),
+      radial-gradient(520px 420px at 6% 94%, oklch(0.62 0.14 300 / 0.09), transparent 65%);
+  }
+}
+
+/* ---- Base: لا letter-spacing على العربي، وأرضية 12px ---- */
+.hatch-space-root[data-hatch-space-root] { background: var(--bg); color: var(--text); }
+body * { letter-spacing: 0; }
+.auth-r8-brandline { letter-spacing: 0.14em; }
+[class*="text-[9.5px]"], [class*="text-[10px]"], [class*="text-[10.5px]"],
+[class*="text-[11px]"], [class*="text-[11.5px]"] { font-size: 12px; }
+.trig-chip-count { font-size: 12px; }
+.auth-demo-example-badge { font-size: 12px; }
+
+/* ---- Keycap: علامة الاختصار (الشكل لا اللون) — تبقى كما
+   هي في الشكل، وتتلوّن أزرق: الاختصار نفسه بلون ملكي قوي،
+   والحافة السفلية زرقاء خفيفة. ---- */
+.legend-keycap {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-width: 120px; height: 56px; padding: 8px 18px;
+  background: linear-gradient(180deg, var(--surface-elevated), var(--surface-alt));
+  border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 22%, var(--border));
+  transition: transform var(--dur-press) var(--ease), box-shadow var(--dur-press) var(--ease), border-color var(--dur-press) var(--ease);
+}
+@media (hover: hover) {
+  .legend-keycap:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 22%, var(--border)), var(--shadow-1); }
+}
+.legend-keycap:active { transform: translateY(2px); box-shadow: none; }
+.legend-keycap-trig { font-size: 15px; font-weight: 800; color: var(--accent-strong); line-height: 1.3; }
+.legend-keycap-title {
+  font-size: 12px; font-weight: 600; color: var(--ink-secondary);
+  max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3;
+}
+.legend-keycap-sm { height: auto; min-width: 0; padding: 6px 12px; }
+.legend-keycap-sm .legend-keycap-trig { font-size: 14px; }
+/* حبّة الاختصار على البطاقات: تدرّج ملكي ← سماوي كما في
+   القاعدة، بشكل المفتاح (14px) بدل الكبسولة — واللمعة
+   المتحركة (::after) تظل مخفية: الحرفة لا البريق. */
+.trig-hero-pill {
+  border-radius: 14px;
+  box-shadow: 0 2px 0 rgb(28 64 170 / 0.28), 0 1px 0 rgb(255 255 255 / 0.22) inset;
+}
+.trig-hero-pill::after { display: none; }
+.trig-chip {
+  border-radius: 14px;
+  box-shadow: 0 2px 0 var(--border);
+}
+.trig-chip:active { transform: translateY(2px); box-shadow: none; }
+
+/* ---- Topbar: الكبسولة الزجاجية العائمة تعود ---- */
+.float-header {
+  max-width: 88rem; height: 68px; margin: 0 auto; padding-inline: 20px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  border-radius: 999px; box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-line);
+  backdrop-filter: blur(20px) saturate(1.55); -webkit-backdrop-filter: blur(20px) saturate(1.55);
+}
+.header-blur { background: var(--glass-bg); backdrop-filter: blur(20px) saturate(1.55); -webkit-backdrop-filter: blur(20px) saturate(1.55); }
+.header-blur.float-header { background: var(--glass-bg); }
+@media (max-width: 640px) { .float-header { padding-inline: 12px; } }
+
+/* ---- Sidebar: اللوح الزجاجي العائم يعود بكامل أدواته —
+   بحث الشجرة، أدوات المجلدات، ومقبض تغيير العرض. العرض
+   يعود لما يختاره المستخدم (أُزيل قسر 216px). النشط من
+   القاعدة (تدرّج أزرق + بلاطة أيقونة متدرجة) — بلا ذهب. ---- */
+.modern-sidebar { background: var(--glass-bg); }
+.modern-sidebar div:has(> input[placeholder*="الشجرة"]) { display: revert; }
+.modern-sidebar .sidebar-tools { display: flex; }
+.sidebar-resize-handle { display: block; }
+
+/* ---- HOME: لوحة الأوامر زجاجية — وصفة verse-hero نفسها
+   (حافة متدرجة مضيئة + عمق زجاجي) على كامل اللوحة، فتصبح
+   الآية والبحث والمفاتيح مشهدًا واحدًا متكاملًا. ---- */
+.cmd-deck {
+  position: relative; overflow: hidden;
+  background:
+    linear-gradient(155deg, color-mix(in srgb, var(--accent) 8%, var(--surface-elevated)), color-mix(in srgb, var(--surface-elevated) 96%, transparent) 52%, color-mix(in srgb, var(--cyan) 7%, var(--surface-elevated))) padding-box,
+    linear-gradient(130deg, color-mix(in srgb, var(--accent) 68%, transparent), var(--border) 42%, color-mix(in srgb, var(--grad-end, var(--cyan)) 58%, transparent)) border-box;
+  border: 1px solid transparent; border-radius: 28px;
+  box-shadow: var(--shadow-3), 0 28px 64px -26px color-mix(in srgb, var(--accent) 38%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  backdrop-filter: blur(18px) saturate(1.45);
+  padding: 28px 28px 24px; margin-top: 24px;
+}
+/* غسيل علوي أزرق ثابت (بلا حركة وبلا لمعة عابرة). */
+.cmd-deck-glow { display: block; }
+.cmd-deck-glow::before {
+  background:
+    radial-gradient(480px 190px at 18% -30px, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    radial-gradient(420px 170px at 88% -20px, color-mix(in srgb, var(--cyan) 11%, transparent), transparent 70%);
+  animation: none;
+}
+.cmd-deck-glow::after { display: none; }
+.cmd-deck-hero { padding: 0; text-align: center; position: relative; z-index: 1; }
+.cmd-deck-verse { font-size: 30px; color: var(--ink); position: relative; z-index: 1; }
+@media (max-width: 768px) { .cmd-deck-verse { font-size: 26px; } }
+.cmd-deck-divider {
+  display: block; width: 120px; height: 2px; border-radius: 99px;
+  background: linear-gradient(90deg, transparent, var(--accent) 25%, var(--cyan) 75%, transparent);
+  margin: 16px auto 0;
+}
+.cmd-deck-divider::before, .cmd-deck-divider::after { display: none; }
+.cmd-deck-divider > i { display: none; }
+.cmd-deck-counters { margin-top: 12px; font-size: 13px; color: var(--ink-secondary); position: relative; z-index: 1; }
+.cmd-deck-counters b { color: var(--ink); }
+.cmd-deck .hero-hide-btn { background: var(--glass-bg); border-color: var(--glass-border); color: var(--dim); }
+.cmd-deck-strip { min-height: 52px; }
+.cmd-deck-strip-verse { color: var(--ink); }
+.cmd-deck-strip-counters { color: var(--ink-secondary); }
+.cmd-deck-strip-counters b { color: var(--ink); }
+.cmd-deck-strip > button { border-color: var(--border); color: var(--dim); }
+
+/* ---- Search bar: التدرّج الملكي ← السماوي هو الشريط نفسه.
+   أزرق عميق، نص أبيض، ظل ملوّن ناعم — بلا حلقة متوهجة. ---- */
+.cmd-deck-search {
+  margin-top: 24px; background: var(--trig-pill-bg); border-radius: 20px;
+  padding: 0 4px; border: 1px solid rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 18px 40px -18px rgb(28 64 170 / 0.45);
+  position: relative; z-index: 1;
+}
+.cmd-deck-search input {
+  background: transparent; border-color: transparent; box-shadow: none;
+  border-radius: 14px; color: #FFFFFF;
+}
+.cmd-deck-search input::placeholder { color: rgb(255 255 255 / 0.6); }
+.cmd-deck-search input:focus { border-color: transparent; box-shadow: none; }
+.cmd-deck-search .pointer-events-none { color: rgb(255 255 255 / 0.8); }
+.cmd-deck-search > button { color: rgb(255 255 255 / 0.8); }
+.cmd-deck-search > button:hover { background: rgb(255 255 255 / 0.12); color: #FFFFFF; }
+.cmd-deck-search:has(.search-trig-expand-open) { padding-bottom: 12px; }
+
+/* ---- Search preview: اللوحة تكبر داخل الشريط الأزرق —
+   زجاج أبيض بحافة متدرجة، بلا لمعة عابرة. ---- */
+.legend-preview-wrap { margin-top: 0; }
+.legend-preview-wrap:has(.search-trig-expand-open) { margin-top: 12px; }
+.search-trig-expand { transition: grid-template-rows var(--dur-enter) var(--ease); }
+.search-trig-expand-inner { transition: opacity var(--dur-enter) var(--ease), transform var(--dur-enter) var(--ease); }
+.search-trig-panel { border-radius: 20px; box-shadow: var(--shadow-3); }
+.search-trig-panel::after { display: none; }
+.search-trig-panel .trig-stage p { font-size: 12px; }
+.cmd-deck-bottom { margin-top: 20px; position: relative; z-index: 1; }
+.cmd-deck-bottom > div > span:first-child { color: var(--dim); }
+@media (max-width: 640px) {
+  .legend-keycap { flex: 1 1 40%; min-width: 0; }
+}
+
+/* ---- Filter row: الكبسولة الزجاجية تعود، والمؤشر المنزلق
+   (pill-thumb) يعود — النشط نص أبيض فوق التدرّج الأزرق. ---- */
+.modern-switcher {
+  position: sticky;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.55);
+  backdrop-filter: blur(20px) saturate(1.55);
+}
+.pill-thumb { display: block; }
+.modern-switcher .pill-btn {
+  background: transparent; border: none; box-shadow: none; border-radius: 999px;
+  color: var(--dim);
+}
+.modern-switcher .pill-btn[aria-pressed="true"] { color: #FFFFFF; font-weight: 800; }
+.modern-switcher .pill-btn > span:last-child {
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: inherit;
+  padding: 1px 8px; font-size: 12px; border-radius: 999px;
+}
+.modern-switcher .pill-btn[aria-pressed="true"] > span:last-child {
+  background: rgb(255 255 255 / 0.22); color: #FFFFFF;
+}
+.modern-switcher .filter-scroll > div > button:not(.pill-btn) {
+  background: transparent; border: none; box-shadow: none; border-radius: 999px;
+  color: var(--dim);
+}
+.modern-switcher .filter-scroll > div > button:not(.pill-btn)[aria-pressed="true"] {
+  color: var(--accent-strong); font-weight: 800;
+}
+.filter-scroll {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to left, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
+
+/* ---- Folder strip: حبوب زجاجية بدل روابط نصية — النشط
+   تدرّج أزرق كامل بنص أبيض وعلبة عدّاد شفافة. ---- */
+.legend-folder-strip.no-scrollbar {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to left, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
+.legend-folder-strip button[data-dragging="true"] { opacity: 0.45; }
+@media (hover: none) {
+  .legend-folder-strip .tree-grip { display: none; }
+}
+.legend-folder-strip button {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; padding: 8px 14px; color: var(--dim); font-weight: 700;
+  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-hover) var(--ease), box-shadow var(--dur-hover) var(--ease), border-color var(--dur-hover) var(--ease), background-color var(--dur-hover) var(--ease), color var(--dur-hover) var(--ease);
+}
+@media (hover: hover) {
+  .legend-folder-strip button:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: var(--shadow-2); }
+}
+.legend-folder-strip button[aria-pressed="true"] {
+  background: var(--trig-pill-bg); color: #FFFFFF; border-color: transparent;
+  box-shadow: 0 10px 22px -10px rgb(28 64 170 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.22);
+  font-weight: 800;
+}
+.legend-folder-strip button > span:last-child {
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-strong);
+  padding: 1px 8px; font-size: 12px; border-radius: 999px; font-weight: 800;
+}
+.legend-folder-strip button[aria-pressed="true"] > span:last-child {
+  background: rgb(255 255 255 / 0.22); color: #FFFFFF;
+}
+
+/* ---- Reply grid: عمودان، ورفع ناعم عند التحوم. ليلًا تبقى
+   البطاقات زجاجًا داكنًا (أُزيلت بطاقات الورق المضيئة). ---- */
+.legend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 699px) { .legend-grid { grid-template-columns: 1fr; } }
+.reply-card { transition: transform var(--dur-hover) var(--ease), box-shadow var(--dur-hover) var(--ease), border-color var(--dur-hover) var(--ease); }
+@media (hover: hover) {
+  .reply-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-3); }
+}
+
+/* ---- AUTH: نفس معمارية بلا تمرير — والمشهد يصبح التدرّج
+   الأزرق نفسه بدل اللوح الحبري. المحادثة فوقه زجاج داكن
+   كما كانت (تعمل على الأزرق كما عملت على الحبري). ---- */
+.auth-r8 { background: var(--bg); }
+.auth-r8::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(720px 340px at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    radial-gradient(560px 300px at 88% 100%, color-mix(in srgb, var(--cyan) 9%, transparent), transparent 70%);
+}
+:root[data-theme="dark"] .auth-r8 {
+  background: radial-gradient(700px 320px at 50% 0%, rgb(59 130 246 / 0.14), transparent 70%), var(--bg);
+}
+.auth-r8 .auth-split {
+  display: flex; flex-direction: column; align-items: center;
+  max-width: 760px; margin-inline: auto; padding: 20px 20px 32px; gap: 0;
+  min-height: 0;
+}
+.auth-r8 .auth-split main.auth-form-side,
+.auth-r8.auth-modern.auth-v78 main.auth-form-side {
+  width: 100%; max-width: 440px; margin-inline: auto; padding: 0; min-height: 0;
+}
+.auth-r8 .auth-r8-demo {
+  display: block; width: 100%; max-width: 720px; padding: 0; margin: 28px 0 0;
+  border: none; border-inline-start: none; border-inline-end: none;
+}
+html[dir="ltr"] .auth-r8 .auth-r8-demo { border-inline-start: none; border-inline-end: none; }
+.auth-r8 .auth-form-card {
+  border: 1px solid var(--glass-border); background: var(--surface);
+  box-shadow: var(--shadow-3); border-radius: 20px;
+}
+.auth-r8 .auth-form-card::before, .auth-r8 .auth-form-card::after { display: none; }
+.auth-r8-stage {
+  background: var(--trig-pill-bg); border-color: rgb(255 255 255 / 0.22); border-radius: 28px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 18px 40px -18px rgb(28 64 170 / 0.45);
+  height: clamp(220px, 30vh, 320px); aspect-ratio: auto;
+}
+:root[data-theme="dark"] .auth-r8-stage {
+  background: var(--trig-pill-bg);
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 0 0 1px rgb(96 165 250 / 0.18),
+    0 18px 50px -18px rgb(59 130 246 / 0.45);
+}
+.auth-r8-stage::after { display: none; }
+.auth-r8-stage .auth-r8-chat { inset: 16px 16px 40px; }
+.auth-r8-montage { bottom: 48px; }
+.legend-stage-captions {
+  position: absolute; left: 16px; right: 16px; bottom: 0; height: 40px; z-index: 5;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 12px; font-weight: 700; color: rgb(237 242 255 / 0.9);
+  pointer-events: none;
+}
+.legend-stage-wrap { width: 100%; }
+.legend-auth-download {
+  margin-top: 20px; text-align: center; font-size: 14px; font-weight: 600; color: var(--dim);
+  display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
+}
+.legend-auth-download-link {
+  display: inline-flex; align-items: center; gap: 5px;
+  color: var(--accent); font-weight: 800; text-decoration: none;
+}
+.legend-auth-download-link:hover { color: var(--accent-strong); }
+@media (max-height: 820px) {
+  .auth-r8 .auth-split { padding-top: 12px; }
+  .auth-r8 .auth-r8-demo { margin-top: 18px; }
+  .auth-r8-stage { height: clamp(170px, 24vh, 240px); }
+  .legend-auth-download { margin-top: 14px; }
+  .auth-r8 .auth-r8-logo .btn-lux { width: 56px !important; height: 56px !important; }
+}
+@media (max-height: 780px) {
+  .auth-r8-stage { height: 150px; }
+  .auth-r8 .auth-r8-demo { margin-top: 14px; }
+}
+
+/* ---- Auth stage: اللوح الحبري صار تدرّجًا أزرق (نفس
+   قاعدة chunk 3 في المعمارية، واللون فقط تغيّر). ---- */
+:root[data-theme="light"] .auth-r8-stage {
+  background: var(--trig-pill-bg);
+  border-color: rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 18px 40px -18px rgb(28 64 170 / 0.45);
+}
+:root[data-theme="dark"] .auth-r8-stage {
+  background: var(--trig-pill-bg);
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 0 0 1px rgb(96 165 250 / 0.18),
+    0 18px 50px -18px rgb(59 130 246 / 0.45);
+}
+.auth-r8 .auth-r8-demo { background: none; }
+.auth-r8-stage .auth-r8-chat {
+  background: rgb(13 22 46 / 0.55);
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow: none;
+  --text: #EDF2FF;
+  --dim: #B9C6E4;
+  --faint: #8FA0C4;
+  --border: rgb(255 255 255 / 0.14);
+  --border-strong: rgb(255 255 255 / 0.22);
+  --surface: #101D38;
+  --surface-alt: rgb(255 255 255 / 0.10);
+  --surface-elevated: rgb(255 255 255 / 0.10);
+  --accent: #60A5FA;
+}
+
+/* ---- Auth column architecture: البطاقة أولًا، والمشهد يتمدّد
+   (كما في chunk 3/4 — بلا تغيير). ---- */
+.auth-r8 .auth-split {
+  flex: 1 1 auto; min-height: 0;
+  padding: 12px 20px 16px;
+}
+.auth-r8 .auth-split main.auth-form-side {
+  flex-shrink: 0;
+  width: 100%; max-width: 440px; margin-inline: auto; padding: 0; min-height: 0;
+}
+.auth-r8 .auth-r8-demo {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  margin-top: 16px;
+}
+.auth-r8 .auth-r8-stage {
+  flex: 1 1 auto; min-height: 140px;
+  height: auto; aspect-ratio: auto;
+}
+.legend-auth-download { margin-top: 12px; flex-shrink: 0; }
+
+/* ---- Card compaction (base): المشهد هو الجزء المرن ---- */
+.auth-r8 .auth-r8-logo-ring { width: 48px; height: 48px; }
+.auth-r8-logo svg { width: 40px; height: 40px; }
+.auth-r8 .auth-title { font-size: 26px; }
+.auth-v78 .auth-form { margin-top: 8px; gap: 8px; }
+.auth-v78 .auth-input { min-height: 44px; }
+.auth-v78 .auth-seg-btn { min-height: 40px; }
+
+/* ---- Short viewports: ضغط أقوى (لا يمسّ الحقول أبدًا) ---- */
+@media (max-height: 820px) {
+  .auth-r8 .auth-split { padding: 8px 20px 12px; }
+  .auth-r8 .auth-r8-demo { margin-top: 10px; }
+  .auth-r8 .auth-r8-stage { min-height: 100px; }
+  .auth-r8 .auth-r8-logo-ring { width: 32px; height: 32px; }
+  .auth-r8-logo svg { width: 26px; height: 26px; }
+  .auth-r8-brandline { display: none; }
+  .auth-r8 .auth-subtitle { display: none; }
+  .auth-r8 .auth-helper { display: none; }
+  .auth-r8 .auth-privacy { display: none; }
+  .auth-r8 .auth-title { font-size: 24px; }
+  .auth-v78 .auth-form { gap: 6px; margin-top: 6px; }
+  .auth-v78 .auth-input { min-height: 40px; }
+  .auth-v78 .auth-seg-btn { min-height: 36px; }
+  .legend-auth-download { margin-top: 8px; }
+}
+
+/* ---- Keycaps at narrow widths: شبكة عمودين حقيقية ---- */
+@media (max-width: 640px) {
+  .cmd-deck-bottom > div {
+    display: grid; grid-template-columns: 1fr 1fr; justify-items: stretch;
+  }
+  .cmd-deck-bottom > div > span { grid-column: 1 / -1; justify-self: center; }
+  .cmd-deck-bottom .legend-keycap { flex: none; width: 100%; }
+  .cmd-deck-bottom .legend-keycap:last-child { grid-column: 1 / -1; }
+}
+
+/* ---- display:contents wrappers (chunk 4) + logo 72px (chunk 5) ---- */
+.legend-stage-wrap, .auth-r8-demo-fig { display: contents; }
+.auth-r8 .auth-form-card[data-mode="register"] .auth-r8-logo-ring { width: 48px; height: 48px; }
+.auth-r8 .auth-form-card[data-mode="register"] .auth-r8-logo svg { width: 40px; height: 40px; }
+.auth-r8 .auth-r8-logo-ring { width: 72px; height: 72px; }
+.auth-r8-logo svg { width: 48px; height: 48px; }
+/* إعادة تأكيد الضغط القصير بعد 72px (وإلا فازت عليه). */
+@media (max-height: 820px) {
+  .auth-r8 .auth-r8-logo-ring { width: 32px; height: 32px; }
+  .auth-r8-logo svg { width: 26px; height: 26px; }
+}
+
+/* ---- Docked sheets: ستارة بلا تمويه (chunks 6/7) ---- */
+.legend-sheet-wrap {
+  justify-content: flex-end; align-items: stretch;
+  background: rgb(11 21 48 / 0.30); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.legend-sheet-wrap { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.legend-sheet-wrap { backdrop-filter: none !important; }
+.legend-sheet {
+  height: 100dvh; max-height: none; width: 480px; max-width: min(480px, 100vw);
+  border-radius: 0; margin: 0;
+  animation: legend-sheet-in var(--dur-enter) var(--ease) both;
+}
+html[dir="rtl"] .legend-sheet { animation-name: legend-sheet-in-rtl; }
+@keyframes legend-sheet-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes legend-sheet-in-rtl { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: translateX(0); } }
+.legend-sheet textarea { min-height: 220px; }
+.legend-live-preview-label { font-size: 13px; font-weight: 800; color: var(--dim); margin-bottom: 8px; }
+.legend-live-preview-card {
+  border: 1px solid var(--border); border-radius: 20px; padding: 16px;
+  background: var(--surface); display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+}
+.legend-live-preview-title { font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.5; }
+.legend-live-preview-body {
+  font-size: 15px; line-height: 1.7; color: var(--text); white-space: pre-wrap;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ---- Shortcuts page: المفاتيح الكبيرة — الاختصار ملكي ---- */
+.legend-keyrow { display: flex; flex-wrap: wrap; gap: 16px; }
+.legend-bigkey { flex: 1 1 160px; max-width: 220px; display: flex; flex-direction: column; gap: 8px; }
+.legend-bigkey-face {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 22px 16px 18px; background: linear-gradient(180deg, var(--surface-elevated), var(--surface-alt));
+  border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 22%, var(--border));
+  transition: transform var(--dur-press) var(--ease), box-shadow var(--dur-press) var(--ease), border-color var(--dur-press) var(--ease);
+}
+@media (hover: hover) {
+  .legend-bigkey-face:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+}
+.legend-bigkey-face:active { transform: translateY(2px); box-shadow: none; }
+.legend-bigkey-trig { font-size: 24px; font-weight: 800; color: var(--accent-strong); line-height: 1.2; }
+.legend-bigkey-title { font-size: 14px; font-weight: 700; color: var(--ink); text-align: center; line-height: 1.4; }
+.legend-bigkey-meta { font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+.legend-bigkey-copy {
+  align-self: center; color: var(--accent); font-weight: 800; font-size: 13px;
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px;
+}
+.legend-progress {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+  font-size: 13px; color: var(--ink-secondary);
+}
+.legend-quiet-btn { color: var(--accent); font-weight: 800; font-size: 13px; padding: 6px 10px; }
+.legend-shortcuts-foot { border-top: 1px solid var(--border); padding-top: 16px; }
+.legend-shortcuts-foot > div { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+.legend-shortcuts-foot button { background: transparent !important; border: none !important; box-shadow: none !important; color: var(--accent); font-weight: 700; padding: 6px 4px; }
+
+/* ---- Trash: غرفة الاسترداد ---- */
+.legend-page-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.legend-page-title { font-size: 26px; font-weight: 800; color: var(--ink); line-height: 1.3; }
+.legend-page-count { font-size: 13px; font-weight: 700; color: var(--ink-secondary); }
+.legend-page-head .legend-danger-text { margin-inline-start: auto; }
+.legend-danger-text {
+  color: var(--danger); background: transparent; border: none; box-shadow: none;
+  font-weight: 800; font-size: 13px; padding: 8px 4px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.legend-danger-text:hover { background: var(--danger-soft); border-radius: 999px; }
+.legend-empty { text-align: center; padding: 64px 16px; }
+.legend-empty-glyph {
+  width: 96px; height: 96px; margin: 0 auto 16px; border-radius: 50%;
+  border: 1px solid var(--border); display: flex; align-items: center; justify-content: center;
+  color: var(--faint);
+}
+.legend-empty-line { font-size: 18px; font-weight: 800; color: var(--ink); }
+.legend-empty-link { margin-top: 10px; color: var(--accent); font-weight: 800; font-size: 14px; }
+.legend-trash ul li { border-radius: 20px; }
+
+/* ---- Account: شريط الملف الشخصي (تدرّج أزرق كما كان) ---- */
+.legend-profile-band {
+  background: linear-gradient(120deg, var(--surface) 0%, #EAF2FF 100%);
+  border-radius: 20px;
+}
+:root[data-theme="dark"] .legend-profile-band {
+  background: linear-gradient(120deg, #0C1526 0%, #101D38 100%);
+}
+
+/* ---- Sidebar library status: ملء الفراغ تحت تسجيل الخروج —
+   أرقام حقيقية من البيانات نفسها (لا إحصائيات مستقلة). ---- */
+.legend-lib-status {
+  margin-top: 16px; border: 1px solid var(--border); border-radius: 16px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 7%, var(--surface-elevated)), var(--surface-alt));
+  padding: 12px 14px;
+}
+.legend-lib-status-title { font-size: 12px; font-weight: 800; color: var(--dim); }
+.legend-lib-status-nums {
+  margin-top: 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+}
+.legend-lib-status-nums b { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.2; }
+.legend-lib-status-nums span { display: block; font-size: 12px; font-weight: 700; color: var(--dim); }
+.legend-lib-status-backup {
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: var(--faint); line-height: 1.6;
+}
+.legend-lib-status-backup .dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 99px; background: var(--cyan); }
+.legend-lib-status-backup .dot.off { background: var(--faint); }
+
+/* ---- Extension showcase: الفيديو هو البطل؛ اللوح أزرق ---- */
+.legend-ext-video { border-radius: 28px; }
+.legend-ext-chip {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  background: rgb(255 255 255 / 0.14); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgb(255 255 255 / 0.25); color: #fff; border-radius: 999px;
+  padding: 10px 18px; font-size: 13px; font-weight: 800; text-decoration: none;
+  max-width: calc(100% - 24px); overflow: hidden;
+}
+.legend-ext-chip:hover { background: rgb(255 255 255 / 0.22); }
+.legend-filmstrip {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to left, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
+.legend-chapter { width: 224px; }
+.legend-ink-slab {
+  background: var(--trig-pill-bg); border-radius: 28px; padding: 32px 28px;
+  display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center;
+  color: #EDF2FF;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 18px 40px -18px rgb(28 64 170 / 0.45);
+}
+.legend-ink-slab h2, .legend-ink-slab h3, .legend-ink-slab p { color: #EDF2FF; }
+.legend-guide-row { border-bottom: 1px solid var(--border); }
+.legend-guide-head { display: flex; width: 100%; align-items: center; gap: 12px; padding: 16px 4px; }
+.legend-guide-num {
+  width: 32px; height: 32px; flex-shrink: 0; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 2px 0 var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 800; color: var(--ink);
+}
+.legend-guide-body { padding: 0 4px 20px 48px; display: flex; flex-direction: column; gap: 12px; }
+.legend-guide-imgwrap { position: relative; display: block; }
+.legend-guide-hotspot {
+  position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
+  background: var(--accent); color: #fff; border-radius: 999px;
+  padding: 4px 10px; font-size: 12px; font-weight: 700;
+}
+.legend-guide-tile {
+  height: 120px; border-radius: 14px; background: var(--accent-soft);
+  color: var(--accent); display: flex; align-items: center; justify-content: center;
+}
+.legend-guide-tip {
+  background: var(--accent-soft); border-radius: 14px; padding: 12px 14px;
+  font-size: 13px; line-height: 1.7; color: var(--text);
+}
+
+/* ---- Tools: صفوف مسطّحة، بلا تداخل ---- */
+.legend-tools #home-tools-body > div {
+  background: transparent; border: none; padding: 0; box-shadow: none;
+}
+.legend-tools #home-tools-body .grid { display: flex; flex-direction: column; gap: 0; }
+.legend-tools #home-tools-body .grid > button {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  border: none; border-bottom: 1px solid var(--border); border-radius: 0;
+  box-shadow: none; padding: 14px 4px; background: transparent; text-align: start;
+}
+.legend-tools #home-tools-body .grid > button:hover { background: var(--surface-alt); }
+
+/* ---- Details panel: الملف (هادئ كما كان) ---- */
+.details-panel { border-radius: 20px; }
+.details-panel dl { border-radius: 14px; }
+
+/* ---- Auth gate: آخر ضغط حتى يتنفّس المشهد ---- */
+.auth-r8 .auth-split { padding: 8px 20px 8px; }
+.auth-r8 .auth-r8-demo { margin-top: 8px; }
+.legend-auth-download { margin-top: 8px; }
+.auth-v78 .auth-form { gap: 6px; }
+.auth-v78 .auth-input { min-height: 40px; }
+/* العلامة المائية: إصلاح القصّ (chunk 10 — بلا تغيير). */
+.auth-watermark {
+  background-image: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--accent) 62%, transparent) 20%,
+    color-mix(in srgb, var(--grad-end, var(--cyan)) 30%, transparent) 42%,
+    oklch(1 0 0 / 0.55) 50%,
+    color-mix(in srgb, var(--grad-end, var(--cyan)) 30%, transparent) 58%,
+    color-mix(in srgb, var(--accent) 62%, transparent) 80%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* ---- Motion: حركة واحدة؛ تقليل الحركة يلغي كل شيء ---- */
+@media (prefers-reduced-motion: reduce) {
+  .legend-sheet, .legend-keycap, .legend-bigkey-face, .search-trig-expand,
+  .search-trig-expand-inner, .cmd-deck-search, .cmd-deck-glow::before { transition: none; animation: none; }
+}
+
+/* ---- Narrow widths: تكديس فاخر، بلا تنقّل سفلي وبلا فيض ---- */
+.bottom-nav { display: none !important; }
+@media (max-width: 640px) {
+  .cmd-deck { padding: 22px 18px 20px; border-radius: 22px; }
+  .legend-bigkey { flex: 1 1 40%; max-width: none; }
+  .legend-sheet { width: 100vw; }
+  .legend-guide-body { padding-inline-start: 4px; }
+  .legend-ext-chip { font-size: 12px; padding: 8px 14px; gap: 6px; }
+}
+
+/* ============ FOLDERS + DRAG-AND-DROP HERO (Round 4, v2) ============
+   The mechanism already exists — this layer only makes it VISIBLE:
+   grips are discoverable at rest (soft blue, half opacity) and
+   solid on hover; drop targets light up unmistakably while a
+   reply is dragged over them. No glow, no sheen — craft only. */
+@media (hover: hover) {
+  .tree-grip.opacity-0 { opacity: 0.55; color: var(--accent); }
+  .group:hover .tree-grip.opacity-0,
+  .group\/row:hover .tree-grip.opacity-0,
+  .group:focus-within .tree-grip.opacity-0,
+  .group\/row:focus-within .tree-grip.opacity-0 { opacity: 1; }
+}
+/* A dragged reply over a strip tab: the whole tab becomes the
+   drop target — soft blue fill, accent border, thin ring. */
+.legend-folder-strip button[data-drop-inside="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent), var(--shadow-2);
+  color: var(--accent-strong);
+}
+.legend-folder-strip button[data-drop-inside="true"] > span:last-child {
+  background: var(--accent);
+  color: #fff;
+}
+/* A dragged reply over a tree folder row: ring the row (the base
+   already fills it with --accent-soft). */
+.tree-node[data-drop-inside="true"] {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ============================================================
+   GLASS ELEVATION — owner's orders 2026-11-30 21:21 + 21:22 EET:
+   «كل حاجة تبقى زجاجية... عايز كل حاجة شكلها نضيف و غالي» and
+   «الموقع يكون خفيف جدا جدا جدا و استخدامه سلس» (TOP priority).
+   The screenshot's design stays AS IT IS — same structure, same
+   layout. The elevation is in the CRAFT only: frosted
+   translucency, fine hairline borders, soft depth. NO glow layer
+   (banned): no luminous rings, no bright sheen, no coloured
+   bloom — the two coloured drop shadows the blue build carried
+   are softened below instead of removed outright.
+   LIGHTNESS: backdrop blur lives on exactly THREE surfaces —
+   top bar (.header-blur), verse deck (.cmd-deck) and the grown
+   search preview (.search-trig-panel). Everything else gets its
+   glass from translucency + hairlines + soft shadows, which cost
+   almost nothing. Reply rows NEVER blur (86 rows with blur =
+   jank). The page's ambient gradient (.app-shell::before) is one
+   static blurred layer, painted once — kept. Animations stay on
+   transform/opacity only. No new libraries, fonts or weight.
+   ============================================================ */
+
+/* --- 1. Blur allow-list: blur OFF everywhere except the three
+   surfaces above. (Doubled selectors where the element also
+   carries .header-blur, so the removal wins.) --- */
+.modern-sidebar,
+.drawer-nav,
+.verse-hero,
+.hero-strip,
+.folder-bar,
+.header-blur.modern-switcher,
+.bottom-nav,
+.bulk-dock,
+.details-panel,
+.auth-topbar,
+.auth-modern main,
+.auth-v78 .auth-topbar,
+.auth-modern.auth-v78 main.auth-form-side,
+.card-actions,
+.card-actions.card-actions-open,
+.auth-r8-util,
+.auth-r8-popup,
+.auth-r8-montage-chip,
+.glass,
+.pop-glass,
+.glass-panel,
+.legend-sheet-wrap,
+.legend-ext-chip {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* --- 2. Glass surfaces: translucency + hairline + soft depth.
+   color-mix on var(--surface) adapts to light AND dark themes,
+   so one rule serves both. --- */
+
+/* Reply cards — the workhorse surface. Doubled class beats
+   Tailwind's bg-[var(--surface)] utility; the selected ring is
+   re-asserted right after so it is never weakened. */
+.reply-card.reply-card {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border-color: color-mix(in srgb, var(--border-strong) 26%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--glass-line) 45%, transparent),
+    0 1px 2px rgb(13 42 90 / 0.05),
+    0 10px 28px -14px rgb(13 42 90 / 0.13);
+}
+.reply-card.reply-card.card-marked {
+  border-color: var(--border-strong);
+}
+
+/* Folder bars (one per section): glass without blur. */
+.folder-bar {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-color: color-mix(in srgb, var(--border-strong) 22%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--glass-line) 45%, transparent),
+    0 1px 2px rgb(13 42 90 / 0.04),
+    0 8px 22px -12px rgb(13 42 90 / 0.12);
+}
+
+/* Filter bar (sticky): near-opaque so scrolling cards never bleed
+   through distractingly now that its blur is gone. */
+.header-blur.modern-switcher {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border-color: color-mix(in srgb, var(--border-strong) 20%, transparent);
+}
+
+/* Sidebar: glass over the smooth page gradient (no blur needed —
+   there is nothing busy behind it). */
+.modern-sidebar {
+  background: color-mix(in srgb, var(--glass-bg) 92%, transparent);
+  border-color: var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--glass-line) 40%, transparent),
+    0 1px 2px rgb(13 42 90 / 0.04),
+    0 16px 40px -20px rgb(13 42 90 / 0.16);
+}
+
+/* Verse deck: keep its blur (allow-listed) and its gradient
+   border; soften the coloured drop shadow (38% -> 20%). */
+.cmd-deck {
+  box-shadow:
+    var(--shadow-3),
+    0 20px 44px -22px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* Top bar: keep its blur (allow-listed); soften the coloured
+   drop shadow the same way (36% -> 20%). */
+.float-header {
+  box-shadow:
+    var(--shadow-3),
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 30%, var(--glass-line)),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 8%, transparent),
+    0 20px 40px -22px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* Grown search preview: the third allow-listed blur surface —
+   frosted over the deck interior, only while it is open. */
+.search-trig-panel.search-trig-panel {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 26%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--glass-line) 45%, transparent),
+    0 12px 32px -14px rgb(13 42 90 / 0.18);
+}
+
+/* Deck search input: glass over the deck gradient. */
+.cmd-deck-search input {
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+}
+
+/* Trigger chips: layered glass over the deck. */
+.legend-keycap {
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border-color: color-mix(in srgb, var(--border-strong) 22%, transparent);
+}
+
+/* Home extension section: glass card, same language. */
+#home-extension {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border-color: color-mix(in srgb, var(--border-strong) 24%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--glass-line) 45%, transparent),
+    0 1px 2px rgb(13 42 90 / 0.05),
+    0 12px 30px -14px rgb(13 42 90 / 0.14);
+}
+
+/* Details panel: glass without blur. */
+.details-panel {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-color: color-mix(in srgb, var(--border-strong) 22%, transparent);
+}
