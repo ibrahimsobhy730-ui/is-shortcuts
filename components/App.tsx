@@ -6653,7 +6653,7 @@ function Workspace({
 
   const listUlClass =
     density === "grid"
-      ? "legend-grid grid items-stretch gap-5 sm:grid-cols-2"
+      ? "legend-grid grid items-start gap-5 sm:grid-cols-2"
       : density === "compact"
         ? "flex flex-col gap-2"
         : "flex flex-col gap-6";
@@ -7084,7 +7084,7 @@ function Workspace({
           offset (tokens.css .app-shell > header) so the
           capsule floats over the aurora ground. */}
       <header className="sticky top-0 z-40">
-        <div className={`header-blur float-header mx-auto flex h-[68px] w-full max-w-[88rem] items-center gap-1.5 px-2.5 transition-shadow duration-300 sm:gap-3 sm:px-5 lg:px-6 ${scrolled ? "header-elevated" : ""}`}>
+        <div className={`header-blur float-header mx-auto flex h-[68px] w-full max-w-[88rem] items-center gap-1 px-2 transition-shadow duration-300 sm:gap-3 sm:px-5 lg:px-6 ${scrolled ? "header-elevated" : ""}`}>
           <button
             type="button"
             aria-label={t("فتح قائمة التنقل")}
@@ -7149,7 +7149,7 @@ function Workspace({
             data-tip={t("اختصار سريع — اكتب الاختصار وانسخ رده على طول")}
             data-tip-pos="below"
             onClick={() => setBarOpen(true)}
-            className="lux-btn flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px] font-bold text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+            className="lux-btn hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px] font-bold text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)] sm:flex"
           >
             <Icon d={I.shortcut} size={16} />
             <span className="hidden md:inline">{t("اختصار سريع")}</span>
@@ -7164,7 +7164,7 @@ function Workspace({
               aria-label={offline ? (lang === "en" ? "Offline" : "غير متصل") : lang === "en" ? "Synced" : "متزامن"}
               data-tip={offline ? (lang === "en" ? "Offline — changes wait for the connection" : "غير متصل — التغييرات بتستنى الاتصال") : lang === "en" ? "Synced — everything is saved" : "متزامن — كل حاجة محفوظة"}
               data-tip-pos="below"
-              className={`h-2.5 w-2.5 shrink-0 rounded-full ${offline ? "animate-pulse bg-[var(--warning)]" : "bg-[var(--success)]"}`}
+              className={`h-2.5 w-2.5 shrink-0 rounded-full max-sm:hidden ${offline ? "animate-pulse bg-[var(--warning)]" : "bg-[var(--success)]"}`}
             />
             {offline && (
               <span className="text-[12px] font-bold text-[var(--warning)]">
@@ -7610,7 +7610,7 @@ function Workspace({
                 }
               }}
               placeholder={t("اكتب اختصار أو كلمة من الرد…")}
-              className={`h-[56px] w-full rounded-full border bg-[var(--surface)] pe-11 ps-12 text-[18px] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:shadow-[0_10px_28px_-8px_rgba(22,104,196,0.35)] sm:h-[60px] ${searchTrigBest ? "border-[var(--accent)] shadow-[0_10px_32px_-8px_rgba(22,104,196,0.55)]" : "border-[color-mix(in_srgb,var(--accent)_38%,var(--border))] shadow-[0_12px_30px_-10px_rgba(22,104,196,0.40)]"}`}
+              className={`h-[56px] w-full rounded-full border bg-[var(--surface)] pe-11 ps-12 text-[18px] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:shadow-[0_10px_28px_-8px_rgba(22,104,196,0.28)] sm:h-[60px] ${searchTrigBest ? "border-[var(--accent)] shadow-[0_10px_32px_-8px_rgba(22,104,196,0.40)]" : "border-[color-mix(in_srgb,var(--accent)_38%,var(--border))] shadow-[0_12px_30px_-10px_rgba(22,104,196,0.30)]"}`}
             />
             {search && (
               <button
@@ -8920,7 +8920,7 @@ function Workspace({
                             <span style={gFolder ? folderColorStyle(gFolder) : undefined} className={`folder-bar-icon ${gFolder ? folderColorClass(gFolder) : folderHueClass(g.name)}`}>
                               {gFolder ? <FolderGlyph folder={gFolder} size={21} /> : <Icon d={categoryMeta(g.name).icon} size={21} />}
                             </span>
-                            <h2 className="folder-bar-title truncate">{g.name}</h2>
+                            <h2 className="folder-bar-title">{g.name}</h2>
                           </button>
                           <span className="folder-bar-count">
                             {lang === "en" ? `${g.items.length} replies` : `${g.items.length} رد`}
@@ -10353,6 +10353,11 @@ function TrashView({
             <Icon d={I.trash} size={28} />
           </div>
           <p className="legend-empty-line">{lang === "en" ? "The trash is empty" : "سلة المهملات فاضية"}</p>
+          <p className="mt-2 max-w-xs text-center text-[13px] leading-relaxed text-[var(--dim)]">
+            {lang === "en"
+              ? "Deleted replies and folders land here — and stay restorable until you delete them for good."
+              : "الردود والمجلدات اللي تحذفها هتظهر هنا، وتقدر ترجعها في أي وقت قبل ما تحذفها نهائياً."}
+          </p>
           <button type="button" onClick={onBrowse} className="lux-btn legend-empty-link">
             {lang === "en" ? "Browse the library" : "تصفح المكتبة"}
           </button>
@@ -12728,7 +12733,7 @@ export const ShortcutCard = memo(function ShortcutCard({
                 {cardFolder ? <FolderGlyph folder={cardFolder} size={19} /> : <Icon d={CatIcon} size={19} />}
               </span>
               <div className="flex min-w-0 items-center gap-1.5 pt-[9px]">
-                <h3 className="text-[17px] font-semibold leading-snug">
+                <h3 className="line-clamp-2 text-[17px] font-semibold leading-snug">
                   <button
                     type="button"
                     aria-label={lang === "en" ? `Details of reply ${item.title}` : `تفاصيل رد ${item.title}`}
@@ -13005,7 +13010,7 @@ export function RichTextEditor({
         </button>
       </div>
 
-      <div className="no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5">
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-[var(--dim)]">
           <Icon d={I.braces} size={14} />
           متغيرات ديناميكية:

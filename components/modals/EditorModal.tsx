@@ -841,7 +841,7 @@ export function EditorModal({
                 </span>
                 <RichTextEditor value={body} onChange={setBody} />
                 {extractVariables(body).length > 0 && (
-                  <p className="no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 text-xs font-semibold text-[var(--dim)]">
+                  <p className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--dim)]">
                     <span className="editor-label-icon shrink-0">
                       <Icon d={I.braces} size={14} />
                     </span>

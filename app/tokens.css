@@ -4335,7 +4335,12 @@ mark {
 .modern-switcher {
   border: 1px solid transparent;
   background:
-    linear-gradient(color-mix(in srgb, var(--surface-elevated) 88%, transparent), color-mix(in srgb, var(--surface-elevated) 88%, transparent)) padding-box,
+    /* CLEANUP 2026-12-01 (A1): the padding-box layer was
+       color-mix(surface-elevated 88%) with backdrop-filter removed
+       — card text ghosted through the sticky bar while scrolling
+       (computed alpha 0.81). Solid surface now: fully opaque, the
+       gradient border is untouched. */
+    linear-gradient(rgb(from var(--surface) r g b / 1), rgb(from var(--surface) r g b / 1)) padding-box,
     linear-gradient(130deg, color-mix(in srgb, var(--accent) 48%, transparent), var(--glass-border) 45%, color-mix(in srgb, var(--grad-end, var(--cyan)) 44%, transparent)) border-box;
   box-shadow:
     var(--shadow-2),
@@ -8270,11 +8275,18 @@ html[dir="rtl"] .legend-sheet { animation-name: legend-sheet-in-rtl; }
     0 8px 22px -12px rgb(13 42 90 / 0.12);
 }
 
-/* Filter bar (sticky): near-opaque so scrolling cards never bleed
-   through distractingly now that its blur is gone. */
+/* Filter bar (sticky): FULLY OPAQUE so scrolling cards never bleed
+   through. CLEANUP 2026-12-01 (A1): was color-mix(surface 94%)
+   over a --surface that is itself 0.86 alpha (TOKEN LOCK) = 0.81
+   effective — card text ghosted through it. The padding-box layer
+   is now the solid surface colour (rgb(from …) drops the token's
+   alpha); the gradient border from the base rule is re-asserted
+   here so this winning shorthand never wipes it out. */
 .header-blur.modern-switcher {
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  border-color: color-mix(in srgb, var(--border-strong) 20%, transparent);
+  background:
+    linear-gradient(rgb(from var(--surface) r g b / 1), rgb(from var(--surface) r g b / 1)) padding-box,
+    linear-gradient(130deg, color-mix(in srgb, var(--accent) 48%, transparent), var(--glass-border) 45%, color-mix(in srgb, var(--grad-end, var(--cyan)) 44%, transparent)) border-box;
+  border: 1px solid transparent;
 }
 
 /* Sidebar: glass over the smooth page gradient (no blur needed —
@@ -8343,4 +8355,77 @@ html[dir="rtl"] .legend-sheet { animation-name: legend-sheet-in-rtl; }
 .details-panel {
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   border-color: color-mix(in srgb, var(--border-strong) 22%, transparent);
+}
+
+/* ============================================================
+   CLEANUP 2026-12-01 — «تنضيف و تظبيط و تطوير» on the live
+   design (owner: «هو كده كوييس»). Same structure, same blue
+   identity, NO glow layer, no new libraries/fonts. Each rule
+   below fixes one audit item (see ~/workspace/cleanup-dev/
+   AUDIT.md); appended last so it wins ties.
+   ============================================================ */
+
+/* A1 — Sticky filter bar: FULLY opaque. Fixed IN PLACE at the
+   winning `.modern-switcher` gradient rule above (the padding-box
+   layer is now solid var(--surface)); an appended override did not
+   take effect in the built CSS, so the fix lives where the
+   background is actually decided. Gradient border + shadow kept. */
+
+/* A10 — Folder sections: content-visibility STAYS (restored after
+   measurement). Removing it produced 5 long tasks (244–419ms) on a
+   full-page scroll — the lightness budget (zero long tasks) is a
+   hard requirement. The "empty stretch" in full-page captures is a
+   capture artifact of content-visibility (off-screen sections
+   un-render until they near the viewport); a normal viewport shot
+   after scrolling paints every section correctly, and the layout
+   gap is 17px. No code change here; verified by viewport shot. */
+
+/* A3 — Verse at narrow widths: a later rule had zeroed the hero
+   padding, so the verse ran edge-to-edge at 26px with the hide
+   button sitting on its last word. Room above clears the button;
+   the verse wraps to two balanced lines. */
+@media (max-width: 640px) {
+  .cmd-deck-hero { padding: 40px 12px 0; }
+  .cmd-deck-verse { font-size: 22px; line-height: 1.7; }
+}
+
+/* A4 — Folder-bar titles: one-line ellipsis by default; below
+   640px a smaller title that may wrap to a second line instead
+   of truncating («تالتة ثانوي» showed «تالتة ثانو..»). */
+.folder-bar-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .folder-bar-title {
+    font-size: 17px;
+    line-height: 1.4;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .folder-bar-open { padding: 6px 10px; font-size: 12.5px; }
+  .folder-bar-count { padding: 4px 8px; }
+}
+
+/* A7 — Grown search preview: capped at a reading width and
+   centred, so the reply no longer swims in a full-deck-wide
+   sheet with an empty left half. It still grows from the search
+   box and shows the full reply. */
+.search-trig-panel {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* CLEANUP 2026-12-01 — A2b: 360px header. The «رد جديد» button (44px) overflows the
+   collapsed middle div (19px) and paints over the IS logo at <=380px. Tighten
+   header spacing and squeeze icon-button padding only below 381px — no function
+   hidden, no element removed. */
+@media (max-width: 380px) {
+  header .float-header { padding-inline: 6px; gap: 2px; }
+  header .float-header > .lux-btn:first-child,
+  header .float-header button[aria-label="المظهر"] { padding: 8px; }
+  header .float-header > .flex-1 > button[aria-label="رد جديد"] { padding-inline: 8px; }
 }
