@@ -3,7 +3,6 @@ import { createPortal, flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "./safe-area";
 import AuthExplainer from "./AuthExplainer";
-import { STEPS } from "./ExtensionInstallGuide";
 import { FIELDS } from "./fields.generated";
 import { api, type ApiResponse } from "./api";
 import {
@@ -2317,7 +2316,6 @@ const EN: Record<string, string> = {
   "اسحب لإعادة الترتيب أو النقل لمجلد تاني": "Drag to reorder or move to another folder",
   "اسحب للنقل أو إعادة الترتيب": "Drag to move or reorder",
   "اسحب المجلد للنقل أو إعادة الترتيب": "Drag the folder to move or reorder it",
-  "اسحب المجلد لإعادة ترتيبه": "Drag the folder to reorder it",
   "اسحب المجلد عشان ترتّبه أو تدخّله جوه مجلد تاني": "Drag a folder by its handle to reorder it or drop it inside another folder",
   // top bar
   "فتح قائمة التنقل": "Open navigation menu",
@@ -2339,12 +2337,6 @@ const EN: Record<string, string> = {
   "التبديل إلى الوضع النهاري": "Switch to light mode",
   "التبديل إلى الوضع الليلي": "Switch to dark mode",
   "تسجيل الخروج": "Sign out",
-  "حالة المكتبة": "Library status",
-  "آخر نسخة احتياطية": "Last backup",
-  "لسه ما نزلتش نسخة احتياطية": "No backup downloaded yet",
-  "رد": "replies",
-  "مجلد": "folders",
-  "اختصار": "shortcuts",
   "خروج": "Sign out",
   "تسجيل الخروج من الجهاز ده": "Sign out on this device",
   "التبديل إلى الإنجليزية": "Switch to English",
@@ -2483,10 +2475,6 @@ const EN: Record<string, string> = {
   "مينفعش تنقل مجلد جوه نفسه أو جوه مجلد تابع ليه": "A folder can't be moved inside itself or one of its subfolders",
   "اتلغى آخر نقل": "Last move undone",
   "اتعاد النقل": "Move redone",
-  "تراجع": "Undo",
-  "حذف المجلد": "Delete folder",
-  "المجلد بيتنقل لسلة المهملات بكل اللي جواه — وتقدر ترجعه منها": "The folder moves to the trash with everything inside — you can restore it from there",
-  "اسحب أي رد من المقبض وحطه على أي مجلد في الشريط أو القائمة — أو اسحب المجلد نفسه لترتيبه": "Drag any reply by its handle and drop it on any folder in the strip or the sidebar — or drag a folder itself to reorder it",
   "اسحب المجلد على مجلد تاني أو على مجموعة «المجلدات»": "Drag the folder onto another folder or the Folders group",
   // shortcuts: last-used bar, your shortcuts card, starter library
   "آخر اختصارات استخدمتها": "Your most recently used shortcuts",
@@ -2599,9 +2587,9 @@ function LangToggle({ className = "" }: { className?: string }) {
    an info note carries the info mark. role="status" lets screen
    readers announce it without moving focus. */
 export type ToastKind = "success" | "error" | "info";
-type ToastState = { text: string; kind: ToastKind; action?: { label: string; run: () => void } } | null;
+type ToastState = { text: string; kind: ToastKind } | null;
 
-function Toast({ toast, onClose }: { toast: ToastState; onClose: () => void }) {
+function Toast({ toast }: { toast: ToastState }) {
   if (!toast) return null;
   /* Success and info keep the navy pill; an error wears a
      danger-tinted pill (soft red ground, danger border and ink),
@@ -2629,18 +2617,6 @@ function Toast({ toast, onClose }: { toast: ToastState; onClose: () => void }) {
           />
         </span>
         {toast.text}
-        {toast.action && (
-          <button
-            type="button"
-            onClick={() => {
-              toast.action!.run();
-              onClose();
-            }}
-            className={`lux-btn shrink-0 rounded-full px-3 py-1 text-[13px] font-extrabold ${isError ? "bg-[var(--danger)] text-white" : "bg-white/15 text-white hover:bg-white/25"}`}
-          >
-            {toast.action.label}
-          </button>
-        )}
       </div>
     </div>
   );
@@ -3784,9 +3760,9 @@ function Workspace({
   const [density, setDensity] = useState<ListDensity>(() => {
     try {
       const v = localStorage.getItem("is-list-density");
-      return v === "comfortable" || v === "compact" ? v : "grid";
+      return v === "comfortable" || v === "grid" ? v : "compact";
     } catch {
-      return "grid";
+      return "compact";
     }
   });
   const [folderSettingsId, setFolderSettingsId] = useState<number | null>(null);
@@ -4200,8 +4176,8 @@ function Workspace({
   /* #2 — stable identity: copy/move handlers below are passed to
      memoized cards, so showToast must not be a fresh closure on
      every render (it only ever touches a stable setter + ref). */
-  const showToast = useCallback((msg: string, kind: ToastKind = "success", action?: { label: string; run: () => void }) => {
-    setToast({ text: msg, kind, action });
+  const showToast = useCallback((msg: string, kind: ToastKind = "success") => {
+    setToast({ text: msg, kind });
     window.clearTimeout(toastTimer.current);
     /* A toast lives long enough to actually be read: the short
        confirmations keep their quick 2.2s, and a longer message
@@ -4406,13 +4382,8 @@ function Workspace({
   const trashQuery = useQuery({
     queryKey: ["trash", token],
     queryFn: () => api.listTrash({ token }),
-    /* Live on every logged-in screen — the sidebar trash badge
-       must show the real count, not 0. */
-    enabled: token.length > 0,
+    enabled: view === "trash",
   });
-  /* Live trash total (folders + replies) for the sidebar badge. */
-  const trashCount =
-    (trashQuery.data?.folders.length ?? 0) + (trashQuery.data?.shortcuts.length ?? 0);
   const invalidateTrash = () =>
     void queryClient.invalidateQueries({ queryKey: ["trash", token] });
   const restoreShortcutMut = useMutation({
@@ -4896,47 +4867,6 @@ function Workspace({
     return m;
   }, [shortcuts]);
 
-  /* Folder strip order = the top-level folder order. A strip tab
-     IS its folder (matched by name), so dragging a tab reorders
-     the folders through the same moveFolderTo engine — and the
-     same applyTree persistence + undo — as the old sidebar drag;
-     the strip is just a new surface. «الكل» is not a folder and
-     never moves; a tab with no matching folder is not draggable. */
-  const stripFolderByName = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const f of childFolders.get(null) ?? []) {
-      if (!m.has(f.name)) m.set(f.name, f.id);
-    }
-    return m;
-  }, [childFolders]);
-  const stripCategories = useMemo(() => {
-    const rank = new Map<string, number>();
-    (childFolders.get(null) ?? []).forEach((f, i) => {
-      if (!rank.has(f.name)) rank.set(f.name, i);
-    });
-    const cats = categories.filter((c) => c !== "الكل");
-    const ranked = cats.filter((c) => rank.has(c));
-    const unranked = cats.filter((c) => !rank.has(c));
-    ranked.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
-    return ["الكل", ...ranked, ...unranked];
-  }, [categories, childFolders]);
-
-  /* Strip drag: the same HTML5 grip-arm pattern as the tree rows
-     and the subfolder cards — a drag only starts from the grip, so
-     dragging the tab body still scrolls the strip. The payload
-     rides the shared dragRef; the drop lands through moveFolderTo. */
-  const [stripArm, setStripArm] = useState<number | null>(null);
-  const [stripDragId, setStripDragId] = useState<number | null>(null);
-  const [stripDrop, setStripDrop] = useState<{
-    id: number;
-    pos: "before" | "after";
-  } | null>(null);
-  const clearStripDrag = () => {
-    setStripArm(null);
-    setStripDragId(null);
-    setStripDrop(null);
-  };
-
   /* The smart folder currently open (if any) and the list the main
      area actually renders: the view/search/filter pipeline first,
      then the smart folder's rules on top. A smart folder copies
@@ -5070,14 +5000,14 @@ function Workspace({
     [applyTreeMut.mutate, takeSnapshot],
   );
 
-  const doUndo = useCallback(() => {
+  const doUndo = () => {
     const prev = undoStack.current.pop();
     if (!prev) return;
     redoStack.current.push(takeSnapshot());
     setHistTick((t) => t + 1);
     applyTreeMut.mutate(prev);
     showToast(t("اتلغى آخر نقل"));
-  }, [takeSnapshot, applyTreeMut.mutate, showToast, t]);
+  };
   const doRedo = () => {
     const next = redoStack.current.pop();
     if (!next) return;
@@ -5118,7 +5048,7 @@ function Workspace({
         f.sortOrder = i;
       });
     applySnapshot(snap);
-    showToast(t("اتنقل المجلد واتحفظ مكانه"), "success", { label: t("تراجع"), run: doUndo });
+    showToast(t("اتنقل المجلد واتحفظ مكانه"));
   };
 
   const moveShortcutsTo = useCallback(
@@ -5162,11 +5092,9 @@ function Workspace({
       moving.length > 1
         ? lang === "en" ? `${moving.length} replies moved and saved` : `اتنقل ${moving.length} رد واتحفظ مكانهم`
         : lang === "en" ? "Reply moved and saved" : "اتنقل الرد واتحفظ مكانه",
-      "success",
-      { label: t("تراجع"), run: doUndo },
     );
     },
-    [applySnapshot, doUndo, folderNameOf, lang, showToast, t, takeSnapshot],
+    [applySnapshot, folderNameOf, lang, showToast, takeSnapshot],
   );
 
   const sortFolderContents = (fid: number | null, mode: "name" | "date") => {
@@ -5323,10 +5251,6 @@ function Workspace({
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [creatingIn, setCreatingIn] = useState<{ parent: number | null } | null>(null);
-  /* One stable "create a folder" opener for every picker/menu that
-     offers it (editor, card move menu, details panel, bulk bar) —
-     stable so the memo'd cards never re-render because of it. */
-  const openCreateFolder = useCallback(() => setCreatingIn({ parent: null }), []);
   const [folderCreateError, setFolderCreateError] = useState<string | null>(null);
   const [moveIntoId, setMoveIntoId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -5381,36 +5305,28 @@ function Workspace({
     run?: () => void;
   };
 
-
+  const scrollToTools = () => {
+    setSection("home");
+    setToolsOpen(true);
+    window.setTimeout(() => {
+      document
+        .getElementById("home-tools")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
   /* The sidebar tree holds folders only — replies live in the main
      content list where they can be read and copied (the brief's
      explicit rule: never list every reply inside the sidebar). A
      folder's count still covers everything inside it, replies and
      subfolders alike, so nothing about its contents is hidden. */
-  /* The glyph a folder's parent shows, for the surfaces that
-     render one folder at a time (header tile, folder cards):
-     a subfolder's automatic icon steers away from it. A source
-     main parent wears a brand mark, not a Lucide glyph, so it
-     imposes no shape to avoid. */
-  const parentIconOf = (f: FolderRowT): LucideIcon | undefined => {
-    if (f.parentId == null) return undefined;
-    const p = folders.find((x) => x.id === f.parentId);
-    if (!p || p.isSourceMain) return undefined;
-    return folderIconOf(p);
-  };
-
-  /* A folder as a tree node (restored from v91 — LEGENDARY had cut
-     the whole folder tree out of the sidebar, leaving the drag &
-     drop machinery with nothing to drop onto). Each folder carries
-     the glyph of its own subject, so the tree can be read by icon
-     alone; the parent's glyph is passed down as `avoid`: a
-     subfolder's automatic icon never repeats its parent's shape.
-     Only a source's MAIN folder wears the brand mark (sourceName);
-     a sourced subfolder keeps its own subject glyph. Source main
-     folders never nest inside the library tree — they live under
-     the «المصادر» group, so a main folder dragged inside another
-     folder still shows in exactly one place: its source's home. */
   const folderNode = (f: FolderRowT, depth: number, parentIcon?: LucideIcon): TNode => {
+    /* Each folder carries the glyph of its own subject (prices →
+       percent badge, support → life buoy, teachers → people…), so
+       the tree and the rail can be read by icon alone. The
+       parent's glyph is passed down as `avoid`: a subfolder's
+       automatic icon never repeats its parent's shape. Only a
+       source's MAIN folder wears the brand mark (sourceName);
+       a sourced subfolder keeps its own subject glyph. */
     const myIcon = folderIconOf(f, parentIcon);
     return {
       key: `f:${f.id}`,
@@ -5426,10 +5342,26 @@ function Workspace({
       flash: flashFolderId === f.id,
       folderId: f.id,
       parentFolderId: f.parentId,
+      /* Source main folders never nest inside the library tree —
+         they live under the «المصادر» group (see buildTree), so a
+         main folder dragged inside another folder still shows in
+         exactly one place: its source's home. */
       children: (childFolders.get(f.id) ?? [])
         .filter((c) => !c.isSourceMain)
         .map((c) => folderNode(c, depth + 1, myIcon)),
     };
+  };
+
+  /* The glyph a folder's parent shows, for the surfaces that
+     render one folder at a time (header tile, folder cards):
+     a subfolder's automatic icon steers away from it. A source
+     main parent wears a brand mark, not a Lucide glyph, so it
+     imposes no shape to avoid. */
+  const parentIconOf = (f: FolderRowT): LucideIcon | undefined => {
+    if (f.parentId == null) return undefined;
+    const p = folders.find((x) => x.id === f.parentId);
+    if (!p || p.isSourceMain) return undefined;
+    return folderIconOf(p);
   };
 
   const pageNode = (
@@ -5443,27 +5375,11 @@ function Workspace({
     depth = 1,
   ): TNode => ({ key, kind: "page", label, icon, tip, depth, active, count, run });
 
-  /* The tree's shape (v81, owner's explicit call): «الرئيسية»
-     and «المصادر» are TOP-LEVEL stops of their own, outside
-     every collapsible group — folding «المكتبة» (or folding
-     everything) can never hide them; they stay present and
-     tappable at all times, in the full tree and in the rail.
-     «المصادر» still sits directly under the library block,
-     exactly where it has always been — it is simply no longer
-     INSIDE the library's fold. The library group holds every
-     folder and loose reply (dropping onto it = the top level);
-     tools holds every tool in one flat list; account stays as
-     it was. Favorites / most-used / recent are views inside
-     Home now, not separate destinations. */
-  /* BLUE DEVELOPED (2026-11-30): the folder tree is BACK in the
-     sidebar (restored from v91) — the folders + drag-and-drop
-     mechanism is a first-class hero, and it needs the tree to live
-     in: folders as droppable rows with grips, counts and context
-     menus, the trash visible inside the library, sources as their
-     own group. The home strip stays as the second, glanceable
-     view of the same folders. */
-  /* «المصادر» — the sources' own home in the sidebar (restored
-     from v91): a crafted section wearing its own emblem
+  /* «المصادر» — the sources' own home in the sidebar (v72 placed
+     it under the library; v81, at the owner's explicit call,
+     makes it a top-level group of its own, still seated directly
+     under the library block, so folding the library can never
+     hide it): a crafted section wearing its own emblem
      (SourcesGlyph) instead of a generic glyph — one row per
      source, wearing its real brand mark. A source whose main
      folder exists shows that folder right here (expandable, with
@@ -5505,16 +5421,18 @@ function Workspace({
     }),
   };
 
-  /* The tree's shape (v91, restored — LEGENDARY had cut it to six
-     bare nav rows, which left the folders + drag-and-drop
-     machinery with no tree to live in): «الرئيسية» and
-     «الاختصارات» are top-level stops of their own; «المكتبة»
-     holds the smart folders, the top-level folders and the trash;
-     «المصادر» sits directly under the library block as its own
-     group (v81: folding the library can never hide it); tools
-     holds the bulk add and the extension; account holds the
-     account page. No privacy row (removed by standing rule) and
-     no AutoHotkey/Windows row (removed by standing rule). */
+  /* The tree's shape (v81, owner's explicit call): «الرئيسية»
+     and «المصادر» are TOP-LEVEL stops of their own, outside
+     every collapsible group — folding «المكتبة» (or folding
+     everything) can never hide them; they stay present and
+     tappable at all times, in the full tree and in the rail.
+     «المصادر» still sits directly under the library block,
+     exactly where it has always been — it is simply no longer
+     INSIDE the library's fold. The library group holds every
+     folder and loose reply (dropping onto it = the top level);
+     tools holds every tool in one flat list; account stays as
+     it was. Favorites / most-used / recent are views inside
+     Home now, not separate destinations. */
   const buildTree = (): TNode[] => [
     pageNode("p:home", "الرئيسية", I.home, "الرئيسية — كل ردودك مرتبة في مجلداتها، والمفضلة والمستخدمة مؤخراً والأكثر استخداماً من أزرار العرض فوق القائمة", section === "home" && view === "default" && category === "الكل" && !search.trim() && smartId === null, shortcuts.length, goHome, 0),
     pageNode("p:shortcuts", "الاختصارات", I.shortcut, "الاختصارات — كل كلمات الاختصار بتاعتك في مكان واحد، مرتبة بالمجلد، مع الردود اللي لسه ملهاش اختصار", section === "home" && view === "shortcuts", shortcuts.filter((s) => s.trigger).length, goShortcuts, 0),
@@ -5538,11 +5456,10 @@ function Workspace({
             () => goSmart(sf),
           ),
         ),
-        pageNode("p:new-smart", lang === "en" ? "New smart folder" : "مجلد ذكي جديد", I.sparkles, lang === "en" ? "Create a smart folder — a live view over your replies by tags, folder, pinning or usage, without copying anything" : "إنشاء مجلد ذكي — عرض حي فوق ردودك بالوسوم أو المجلد أو التثبيت أو الاستخدام، من غير نسخ أي رد", false, null, () => setSmartEditor({ open: true, item: null })),
         ...(childFolders.get(null) ?? [])
           .filter((f) => !f.isSourceMain)
           .map((f) => folderNode(f, 1)),
-        pageNode("p:trash", lang === "en" ? " Trash" : "سلة المهملات", I.trash, lang === "en" ? "Trash — deleted replies and folders stay restorable here until you delete them forever" : "سلة المهملات — الردود والمجلدات المحذوفة بتفضل قابلة للاستعادة من هنا لحد ما تحذفها نهائياً", section === "home" && view === "trash", trashCount, goTrash),
+        pageNode("p:trash", lang === "en" ? "Trash" : "سلة المهملات", I.trash, lang === "en" ? "Trash — deleted replies and folders stay restorable here until you delete them forever" : "سلة المهملات — الردود والمجلدات المحذوفة بتفضل قابلة للاستعادة من هنا لحد ما تحذفها نهائياً", section === "home" && view === "trash", null, goTrash),
       ],
     },
     sourcesNode,
@@ -5551,11 +5468,12 @@ function Workspace({
       kind: "group",
       label: "الأدوات",
       icon: I.wrench,
-      tip: "الأدوات — الإضافة الجماعية وتحميل الاكستنشن",
+      tip: "الأدوات — البحث وكل الأدوات في مكان واحد",
       depth: 0,
       children: [
         pageNode("p:bulk", "إضافة جماعية", I.upload, "إضافة مجموعة ردود مرة واحدة باللصق", false, null, () => setBulkOpen(true)),
-        pageNode("p:extension", "الأدوات", I.puzzle, "تحميل الاكستنشن — فيديو الشرح وخطوات التثبيت والتحميل", section === "extension", null, () => goSection("extension")),
+        pageNode("p:extension", "تحميل الاكستنشن", I.puzzle, "تحميل الاكستنشن — فيديو الشرح وخطوات التثبيت والتحميل", section === "extension", null, () => goSection("extension")),
+        pageNode("p:home-tools", "النسخ الاحتياطي", I.archive, "النسخ الاحتياطية والاستيراد — في آخر الرئيسية", false, null, scrollToTools),
       ],
     },
     {
@@ -5567,6 +5485,7 @@ function Workspace({
       depth: 0,
       children: [
         pageNode("p:account", "حسابي", I.user, "حسابي — الاسم وكلمة المرور والجلسات", section === "account", null, () => goSection("account")),
+        pageNode("p:logout", "تسجيل الخروج", I.logout, "تسجيل الخروج من الجهاز ده", false, null, onLogout),
       ],
     },
   ];
@@ -5841,23 +5760,6 @@ function Workspace({
     const nodeColorStyle = !node.active ? folderColorStyle(nodeFolder ?? {}) : undefined;
 
     const onDragOverRow = (e: React.DragEvent) => {
-      /* A dragged reply card: folder rows (and only they) light up
-         as a whole — dropping a reply "before/after" a folder
-         means nothing, only inside it. */
-      if (cardDragRef.current) {
-        if (node.kind !== "folder" || node.folderId === undefined) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        if (dropTarget?.key !== node.key || dropTarget.pos !== "inside")
-          setDropTarget({ key: node.key, pos: "inside" });
-        if (hasChildren && !open) {
-          window.clearTimeout(autoOpenTimer.current);
-          autoOpenTimer.current = window.setTimeout(() => {
-            setTreeOpen((p) => ({ ...p, [node.key]: true }));
-          }, 650);
-        }
-        return;
-      }
       if (!dragRef.current) return;
       if (dragRef.current.kind === "folder" && node.kind === "page") return;
       e.preventDefault();
@@ -5943,19 +5845,6 @@ function Workspace({
           }}
           onDrop={(e) => {
             e.preventDefault();
-            if (cardDragRef.current) {
-              if (node.kind === "folder" && node.folderId !== undefined) {
-                const ids = cardDragRef.current;
-                moveShortcutsTo(ids, node.folderId, null);
-                if (ids.length > 1) setSelectedIds(new Set());
-              }
-              cardDragRef.current = null;
-              setCardDragId(null);
-              setCardDropFolder(null);
-              setDropTarget(null);
-              clearDrag();
-              return;
-            }
             executeDrop(node, dropTarget?.key === node.key ? dropTarget.pos : "inside");
             clearDrag();
           }}
@@ -5982,7 +5871,7 @@ function Workspace({
             >
               <Icon d={GripVertical} size={14} />
             </span>
-          ) : node.kind === "page" ? null : (
+          ) : (
             <span aria-hidden="true" className="w-[18px] shrink-0" />
           )}
           {hasChildren ? (
@@ -6001,7 +5890,7 @@ function Workspace({
                 <Icon d={chevDir} size={15} />
               </span>
             </button>
-          ) : node.kind === "page" ? null : (
+          ) : (
             <span aria-hidden="true" className="w-[22px] shrink-0" />
           )}
           <span style={nodeColorStyle} className={`tree-icon ${node.sourceName ? "tree-icon-brand" : ""} flex shrink-0 ${node.active ? "text-[var(--accent)]" : isFolderLike ? "text-[var(--dim)]" : "text-[var(--faint)]"} ${nodeColorCls}`}>
@@ -6095,7 +5984,6 @@ function Workspace({
               {node.count}
             </span>
           )}
-          {node.kind !== "page" && (
           <button
             type="button"
             aria-label={`إجراءات «${node.label}»`}
@@ -6105,7 +5993,6 @@ function Workspace({
           >
             <Icon d={MoreHorizontal} size={16} />
           </button>
-          )}
         </div>
         {hasChildren && (
           <div className="tree-children" data-open={open}>
@@ -6453,7 +6340,6 @@ function Workspace({
               }}
               variant="bar"
               subject="الردود المحددة"
-              onCreateFolder={() => setCreatingIn({ parent: null })}
             />
             <button
               type="button"
@@ -6509,23 +6395,6 @@ function Workspace({
             </span>
             <span className="text-sm font-bold">{t("تسجيل الخروج")}</span>
           </button>
-          {/* حالة المكتبة: ملء الفراغ تحت تسجيل الخروج بأرقام
-              حقيقية من البيانات نفسها (رد/مجلد/اختصار + آخر
-              نسخة احتياطية) — ليست قسم إحصائيات. */}
-          <div className="legend-lib-status" aria-label={t("حالة المكتبة")}>
-            <p className="legend-lib-status-title">{t("حالة المكتبة")}</p>
-            <div className="legend-lib-status-nums">
-              <div><b>{shortcuts.length}</b><span>{t("رد")}</span></div>
-              <div><b>{folderCount}</b><span>{t("مجلد")}</span></div>
-              <div><b>{withTriggerCountHome}</b><span>{t("اختصار")}</span></div>
-            </div>
-            <p className="legend-lib-status-backup">
-              <span className={`dot${lastBackup ? "" : " off"}`} aria-hidden="true" />
-              {lastBackup
-                ? t("آخر نسخة احتياطية") + ": " + new Date(lastBackup).toLocaleDateString("ar-EG", { day: "numeric", month: "short" })
-                : t("لسه ما نزلتش نسخة احتياطية")}
-            </p>
-          </div>
         </div>
       </div>
     );
@@ -6554,7 +6423,7 @@ function Workspace({
     return rank;
   }, [childFolders]);
   const visibleItems = displayList.slice(0, visibleCount);
-  const groupedView = false; /* LEGENDARY: folder-group headers deleted — home is one 2-col card grid; folders live in the strip above. */
+  const groupedView = category === "الكل" && search.trim() === "" && view === "default" && smartId === null;
   const groups = useMemo(() => {
     if (!groupedView) return [];
     const map = new Map<string, Shortcut[]>();
@@ -6604,9 +6473,6 @@ function Workspace({
      landed pulses once (landedFolder) so the eye finds its new home. */
   const [secArm, setSecArm] = useState<number | null>(null);
   const [secDragId, setSecDragId] = useState<number | null>(null);
-  /* Two-step arm for the visible "delete folder" button in the
-     folder-view header — first tap arms, second tap deletes. */
-  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState(false);
   const [secDrop, setSecDrop] = useState<{ id: number; pos: "before" | "after" | "inside" } | null>(null);
   const [subArm, setSubArm] = useState<number | null>(null);
   const [subDrop, setSubDrop] = useState<{ id: number; pos: "before" | "after" | "inside" } | null>(null);
@@ -6637,7 +6503,7 @@ function Workspace({
 
   const listUlClass =
     density === "grid"
-      ? "legend-grid grid items-stretch gap-5 sm:grid-cols-2"
+      ? "grid items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
       : density === "compact"
         ? "flex flex-col gap-2"
         : "flex flex-col gap-6";
@@ -6752,7 +6618,6 @@ function Workspace({
         onPreview={cardOnPreview}
         onMove={cardOnMove}
         onSaveTrigger={cardOnSaveTrigger}
-        onCreateFolder={openCreateFolder}
         takenTriggers={takenTriggersById.get(s.id) ?? []}
         folders={folders}
         folderCounts={folderReplyCounts}
@@ -7482,7 +7347,6 @@ function Workspace({
             the header «اختصار سريع» is the quick-copy action).
             Hiding the banner folds the whole hero into a slim
             strip; search, chips and the strip stay. */}
-        {view !== "shortcuts" && view !== "trash" && (
         <section className="cmd-deck animate-rise relative mt-6" aria-label={t("لوحة الأوامر")}>
           <div className="cmd-deck-glow" aria-hidden="true" />
           {heroHidden ? (
@@ -7584,7 +7448,7 @@ function Workspace({
                 matches a trigger (or matches nothing at all), the
                 field grows downward into the full reply preview —
                 and shrinks back when cleared. */}
-            <div className="legend-preview-wrap">
+            <div className="absolute inset-x-0 top-full z-50 mt-2">
               <SearchTriggerPreview
                 open={searchPreviewOpen}
                 query={search}
@@ -7618,136 +7482,56 @@ function Workspace({
                     data-trig-chip
                     aria-label={lang === "en" ? `Show reply ${s.title} in search` : `عرض رد ${s.title} في البحث`}
                     onClick={() => pickTrigger(s.trigger ?? "")}
-                    className="lux-btn legend-keycap"
+                    className="lux-btn trig-chip"
                   >
-                    <span dir="auto" className="legend-keycap-trig">{s.trigger}</span>
-                    <span className="legend-keycap-title">{s.title}</span>
+                    <Icon d={I.shortcut} size={13} />
+                    <span dir="auto">{s.trigger}</span>
                   </button>
                 ))}
               </div>
             )}
+            {/* Extension — a clear, unmistakable home icon for ADDING
+                the extension (added 2026-11-30 at the owner's call —
+                «عايز يبقى الصفحة الرئيسية يبقى فيها ايقونة كده واضحة
+                لاضافة الاكستنشن»). One tap opens the extension
+                section: the install video + the ZIP download + the
+                6 steps — the fastest path to a working installed
+                extension (the ZIP alone does not install itself). */}
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                aria-label={lang === "en" ? "Add the extension — install video, download and steps" : "أضف الاكستنشن — فيديو التثبيت والتحميل والخطوات"}
+                data-tip={lang === "en" ? "Add the extension — video, download and install steps" : "أضف الاكستنشن — فيديو التثبيت والتحميل والخطوات"}
+                data-tip-pos="below"
+                onClick={() => goSection("extension")}
+                className="btn-lux flex items-center justify-center gap-2.5 rounded-full px-6 py-3 text-[15px] font-extrabold"
+              >
+                <Icon d={I.puzzle} size={20} aria-hidden="true" />
+                <span>{lang === "en" ? "Add the Extension" : "أضف الاكستنشن"}</span>
+                <span className="hidden text-[12.5px] font-bold opacity-80 sm:inline">
+                  {lang === "en" ? "· Free · video + download" : "· مجاني · فيديو الشرح والتحميل"}
+                </span>
+              </button>
+            </div>
           </div>
-        </section>)}
+        </section>
 
         {/* Toolbar: folder chips on small screens — the «جديد» button now lives in the command deck (Round 7). */}
-        {view !== "shortcuts" && view !== "trash" && (
-        <section className="legend-folder-strip-wrap pt-6">
-          <div className="legend-folder-strip no-scrollbar -mx-4 mb-1 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
-            {stripCategories.map((c) => {
-              const folderId = c === "الكل" ? null : (stripFolderByName.get(c) ?? null);
-              const dropHere = folderId !== null && stripDrop?.id === folderId ? stripDrop.pos : null;
-              const dragging = folderId !== null && stripDragId === folderId;
-              return (
+        <section className="pt-6">
+          <div className="no-scrollbar -mx-4 mb-1 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:hidden">
+            {categories.map((c) => (
               <button
                 key={c}
                 type="button"
-                data-strip-tab={c}
-                data-folder-id={folderId ?? undefined}
                 aria-label={lang === "en" ? `Category ${c === "الكل" ? "All" : c}` : `تصنيف ${c}`} data-tip={c === "الكل" ? (lang === "en" ? "Show all replies" : "عرض كل الاختصارات") : lang === "en" ? `Show only «${c}» replies` : `عرض اختصارات «${c}» فقط`} data-tip-pos="below"
                 aria-pressed={category === c}
                 onClick={() => setCategory(c)}
-                draggable={folderId !== null && stripArm === folderId}
-                data-dragging={dragging}
-                data-drop-inside={cardDropFolder === c && !!cardDragRef.current}
-                onDragStart={(e) => {
-                  if (folderId === null || stripArm !== folderId) {
-                    e.preventDefault();
-                    return;
-                  }
-                  dragRef.current = { kind: "folder", id: folderId, ids: [folderId] };
-                  e.dataTransfer.effectAllowed = "move";
-                  try {
-                    e.dataTransfer.setData("text/plain", c);
-                  } catch {
-                    /* the ref carries the payload */
-                  }
-                  setStripDragId(folderId);
-                }}
-                onDragEnd={() => {
-                  clearStripDrag();
-                  clearDrag();
-                }}
-                onDragOver={(e) => {
-                  /* A dragged reply card lands on the whole tab (no
-                     before/after — the tab IS the folder). */
-                  if (cardDragRef.current) {
-                    if (folderId === null) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = "move";
-                    if (cardDropFolder !== c) setCardDropFolder(c);
-                    return;
-                  }
-                  const drag = dragRef.current;
-                  if (!drag || drag.kind !== "folder" || folderId === null) return;
-                  if (drag.id === folderId) {
-                    if (stripDrop) setStripDrop(null);
-                    return;
-                  }
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                  const fromStart =
-                    (lang === "ar" ? rect.right - e.clientX : e.clientX - rect.left) /
-                    Math.max(1, rect.width);
-                  const pos = fromStart < 0.5 ? "before" : "after";
-                  if (stripDrop?.id !== folderId || stripDrop.pos !== pos)
-                    setStripDrop({ id: folderId, pos });
-                }}
-                onDragLeave={() => {
-                  if (stripDrop?.id === folderId) setStripDrop(null);
-                  if (cardDropFolder === c) setCardDropFolder(null);
-                }}
-                onDrop={(e) => {
-                  if (cardDragRef.current) {
-                    if (folderId === null) return;
-                    e.preventDefault();
-                    const ids = cardDragRef.current;
-                    moveShortcutsTo(ids, folderId, null);
-                    if (ids.length > 1) setSelectedIds(new Set());
-                    cardDragRef.current = null;
-                    setCardDragId(null);
-                    setCardDropFolder(null);
-                    return;
-                  }
-                  const drag = dragRef.current;
-                  if (!drag || drag.kind !== "folder" || folderId === null) return;
-                  e.preventDefault();
-                  if (drag.id !== folderId) {
-                    const pos = stripDrop?.id === folderId ? stripDrop.pos : "before";
-                    moveFolderTo(
-                      drag.id,
-                      null,
-                      pos === "before" ? folderId : siblingFolderAfter(null, folderId),
-                    );
-                  }
-                  clearStripDrag();
-                  clearDrag();
-                }}
-                className={`lux-btn group relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold ${
+                className={`lux-btn flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold ${
                   category === c
                     ? "bg-[var(--accent)] text-[var(--accent-ink)]"
                     : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
                 }`}
               >
-                {dropHere === "before" && <span aria-hidden="true" className="tree-drop-line-v" style={{ insetInlineStart: -4 }} />}
-                {dropHere === "after" && <span aria-hidden="true" className="tree-drop-line-v" style={{ insetInlineEnd: -4 }} />}
-                {folderId !== null && (
-                  <span
-                    aria-hidden="true"
-                    data-tip={t("اسحب المجلد لإعادة ترتيبه")}
-                    className="tree-grip -ms-1 flex shrink-0 items-center self-stretch px-0.5 text-[var(--faint)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                    onMouseDown={(e) => {
-                      e.stopPropagation();
-                      setStripArm(folderId);
-                    }}
-                    onMouseUp={() => {
-                      if (stripDragId !== folderId) setStripArm(null);
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Icon d={GripVertical} size={13} />
-                  </span>
-                )}
                 {c === "الكل" ? t("الكل") : c}
                 <span
                   className={`rounded-full px-1.5 text-[11px] font-bold leading-5 ${
@@ -7759,10 +7543,9 @@ function Workspace({
                   {c === "الكل" ? shortcuts.length : (categoryCounts.get(c) ?? 0)}
                 </span>
               </button>
-              );
-            })}
+            ))}
           </div>
-        </section>)}
+        </section>
 
         {/* Filter bar — ONE sticky glass row under the header:
             four primary view pills with counters riding a sliding
@@ -7773,7 +7556,6 @@ function Workspace({
             scrolls sideways under faded edges. Every control drives
             the same view/filter state as before — only the
             arrangement changed. */}
-        {view !== "shortcuts" && view !== "trash" && (
         <div className="header-blur modern-switcher sticky top-[68px] z-30 -mx-4 mt-4 px-4 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="filter-scroll overflow-x-auto">
             <div className="flex w-max items-center gap-1.5">
@@ -8058,7 +7840,7 @@ function Workspace({
               )}
             </div>
           )}
-        </div>)}
+        </div>
 
         {/* Smart folder header: when a smart folder is open, it
             introduces itself like a folder does — name, its rules in
@@ -8220,24 +8002,6 @@ function Workspace({
               >
                 <Icon d={I.edit} size={16} />
                 {lang === "en" ? "Folder settings" : "إعدادات المجلد"}
-              </button>
-              <button
-                type="button"
-                aria-label={confirmDeleteFolder ? (lang === "en" ? `Confirm deleting folder ${activeFolder.name}` : `تأكيد حذف مجلد ${activeFolder.name}`) : (lang === "en" ? `Delete folder ${activeFolder.name}` : `حذف مجلد ${activeFolder.name}`)}
-                data-tip={confirmDeleteFolder ? (lang === "en" ? "Tap again to confirm the delete" : "دوس تاني لتأكيد الحذف") : t("المجلد بيتنقل لسلة المهملات بكل اللي جواه — وتقدر ترجعه منها")}
-                onClick={() => {
-                  if (confirmDeleteFolder) {
-                    setConfirmDeleteFolder(false);
-                    deleteFolderMut.mutate(activeFolder.id);
-                  } else {
-                    setConfirmDeleteFolder(true);
-                    window.setTimeout(() => setConfirmDeleteFolder(false), 3000);
-                  }
-                }}
-                className={`lux-btn flex items-center gap-1.5 rounded-[var(--radius)] px-3.5 py-2 text-sm font-bold ${confirmDeleteFolder ? "bg-[var(--danger)] text-white" : "bg-[var(--danger-soft)] text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white"}`}
-              >
-                <Icon d={I.trash} size={16} />
-                {confirmDeleteFolder ? (lang === "en" ? "Sure?" : "متأكد؟") : (lang === "en" ? "Delete folder" : "حذف المجلد")}
               </button>
               <FolderSourceControl
                 variant="chip"
@@ -8480,6 +8244,7 @@ function Workspace({
             <ShortcutsView
               token={token}
               shortcuts={shortcuts}
+              folders={folders}
               query={search}
               onCopy={(s) => handleCopy(s)}
               onSaveTrigger={async (s, trigger) => {
@@ -8504,7 +8269,6 @@ function Workspace({
               onForeverFolder={(id) => foreverFolderMut.mutate(id)}
               onEmpty={() => emptyTrashMut.mutate()}
               emptying={emptyTrashMut.isPending}
-              onBrowse={() => goHome()}
             />
           ) : view === "history" ? (
             <CopyHistoryView
@@ -8723,12 +8487,6 @@ function Workspace({
                     {t("اسحب المجلد عشان ترتّبه أو تدخّله جوه مجلد تاني")}
                   </span>
                 )}
-                {!search.trim() && !groupedView && (
-                  <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--faint)]">
-                    <span className="flex shrink-0"><Icon d={GripVertical} size={13} /></span>
-                    {t("اسحب أي رد من المقبض وحطه على أي مجلد في الشريط أو القائمة — أو اسحب المجلد نفسه لترتيبه")}
-                  </span>
-                )}
               </p>
               {groupedView ? (
                 <div className="flex flex-col gap-10">
@@ -8931,85 +8689,11 @@ function Workspace({
           )}
         </section>
 
-        {/* Extension — «تحميل الاكستنشن»: the visible home section
-            (added 2026-11-30 at the owner's call — «ضيف جزء
-            للاكستشن»). The full guide lives on the extension page;
-            this is the home front: the install video + the ZIP
-            download + the 6 steps. Home chrome only — it must not
-            leak onto the Shortcuts / Trash views. */}
-        {view === "default" && (
-        <section id="home-extension" className="elev-card mt-6 scroll-mt-24 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]" aria-label={lang === "en" ? "Download the Extension" : "تحميل الاكستنشن"}>
-          <div className="px-5 pt-5 sm:px-6 sm:pt-6">
-            <div className="flex items-center gap-3">
-              <span className="folder-bar-icon">
-                <Icon d={I.puzzle} size={20} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[17px] font-extrabold leading-snug">{lang === "en" ? "Download the Extension" : "تحميل الاكستنشن"}</span>
-                <span className="block text-[13px] leading-relaxed text-[var(--dim)]">
-                  {lang === "en"
-                    ? "Use your shortcuts from any page in Chrome — installed in under a minute."
-                    : "استخدم اختصاراتك من أي صفحة في كروم — التثبيت في أقل من دقيقة."}
-                </span>
-              </span>
-              <span dir="ltr" className="hidden shrink-0 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 font-mono text-[11px] font-bold text-[var(--dim)] sm:block">
-                v3.0.0 · Chrome · {lang === "en" ? "Free" : "مجاني"}
-              </span>
-            </div>
-          </div>
-          <div className="grid gap-5 px-5 pb-5 pt-4 sm:px-6 sm:pb-6 lg:grid-cols-[1.15fr_1fr]">
-            <div className="min-w-0">
-              <video
-                controls
-                preload="metadata"
-                poster="/extension-guide-poster.jpg"
-                src="/extension-guide.mp4"
-                className="aspect-video w-full rounded-[14px] border border-[var(--border)] bg-black"
-                aria-label={lang === "en" ? "Extension install video — 70 seconds" : "فيديو تثبيت الإضافة — ٧٠ ثانية"}
-              />
-              <p className="mt-2 text-center text-[12.5px] font-bold text-[var(--dim)]">
-                {lang === "en" ? "70 seconds — Arabic voiceover with captions" : "٧٠ ثانية — تعليق صوتي عربي مع ترجمة مكتوبة"}
-              </p>
-            </div>
-            <div className="min-w-0">
-              <ol className="flex flex-col gap-2">
-                {STEPS.map((s, i) => (
-                  <li key={s.id} className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[13px] font-extrabold text-[var(--accent-strong)]" aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 text-[14px] font-bold leading-snug">{lang === "en" ? s.titleEn : s.titleAr}</span>
-                  </li>
-                ))}
-              </ol>
-              <a
-                href="/is-shortcuts-extension.zip"
-                download
-                className="btn-lux mt-4 flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[15px] font-bold"
-              >
-                <Icon d={I.download} size={18} aria-hidden="true" />
-                {lang === "en" ? "Download the extension now" : "حمّل الاكستنشن دلوقتي"}
-              </a>
-              <button
-                type="button"
-                onClick={() => goSection("extension")}
-                className="lux-btn mt-2 w-full rounded-full px-4 py-2.5 text-center text-[13.5px] font-bold text-[var(--accent)] hover:text-[var(--accent-strong)]"
-              >
-                {lang === "en" ? "Step-by-step guide with pictures and video →" : "← شرح التثبيت خطوة بخطوة بالصور والفيديو"}
-              </button>
-            </div>
-          </div>
-        </section>
-        )}
-
         {/* Tools — one tidy card: backup & import. (The Windows /
             AutoHotkey panel that sat beside it was removed
             entirely 2026-11-27 at the owner's call — «مش
-            محتاجينها» — his standalone .ahk file is untouched.)
-            LEGENDARY: home chrome only — it must not leak onto
-            the Shortcuts / Trash / History views. */}
-        {view === "default" && (
-        <section id="home-tools" className="legend-tools elev-card mt-6 scroll-mt-24 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+            محتاجينها» — his standalone .ahk file is untouched.) */}
+        <section id="home-tools" className="elev-card mt-6 scroll-mt-24 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
           <button
             type="button"
             aria-expanded={toolsOpen}
@@ -9042,7 +8726,9 @@ function Workspace({
               <span dir="ltr" className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--dim)] shadow-[var(--shadow-card)]">JSON · CSV</span>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
-              نزّل نسخة من مكتبتك أو استورد نسخة سابقة — المكرر بيتخطى لوحده، والصور في «تصدير نسخة كاملة» بس.
+              نزّل نسخة احتياطية من مكتبتك واحتفظ بيها، أو استورد اختصارات من ملف نسخة
+              سابقة — المكرر منها بيتخطى لوحده. النسخة العادية مش بتشمل الصور
+              — دي في «تصدير نسخة كاملة» بس، وهناك كروابط مش كملفات.
             </p>
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
               <button
@@ -9150,7 +8836,7 @@ function Workspace({
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold">تصفير الاستخدام</p>
                 <p className="mt-0.5 text-[12.5px] leading-relaxed text-[var(--dim)]">
-                  بيمسح سجل النسخ ويرجّع كل العدّادات لصفر — الردود والمجلدات زي ما هي.
+                  بيمسح سجل النسخ كله ويرجّع عدّاد استخدام كل رد لصفر — عشان تبدأ العدّ من أول وجديد. الردود والمجلدات والحسابات زي ما هي، ومتاح لحساب صاحب الموقع بس.
                 </p>
               </div>
               <button
@@ -9158,7 +8844,7 @@ function Workspace({
                 aria-label="تصفير الاستخدام — مسح سجل النسخ وتصفير عدّادات الردود"
                 data-tip="بيحتاج تأكيد قبل التنفيذ — ومفيش تراجع بعده"
                 onClick={() => setResetUsageOpen(true)}
-                className="lux-btn legend-danger-text shrink-0"
+                className="lux-btn shrink-0 rounded-[var(--radius)] border border-[var(--danger)] px-4 py-2.5 font-bold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
               >
                 تصفير الاستخدام
               </button>
@@ -9174,14 +8860,13 @@ function Workspace({
                 <span className="mt-0.5 shrink-0">
                   <Icon d={Info} size={13} />
                 </span>
-                الاستيراد بيوريك معاينة الأول — إيه اللي هيتضاف وإيه المكرر — قبل ما أي حاجة تتكتب.
+                الاستيراد بيوريك معاينة الأول — إيه اللي هيتضاف وإيه المكرر — وبتختار الدمج أو الاستبدال قبل ما أي حاجة تتكتب. ملف CSV بيحتفظ بالردود والتصنيفات بس، والـ JSON بيحتفظ بكل حاجة بما فيها المجلدات الفرعية.
               </p>
             </div>
           </div>
           </div>
           )}
         </section>
-        )}
 
         </>
         )}
@@ -9274,7 +8959,6 @@ function Workspace({
             setEditor({ open: false, item: null });
             showToast("اتحفظ الاختصار");
           }}
-          onCreateFolder={openCreateFolder}
         />
       )}
       {tourOpen && (
@@ -9424,7 +9108,6 @@ function Workspace({
           onBulk={(op, tag) => bulkMut.mutate({ ids: [...selectedIds], op, ...(tag ? { tag } : {}) })}
           onExport={exportSelected}
           onClear={() => setSelectedIds(new Set())}
-          onCreateFolder={() => setCreatingIn({ parent: null })}
         />
       )}
       {smartEditor.open && (
@@ -9456,7 +9139,6 @@ function Workspace({
             setDetailItem(null);
           }}
           onMove={(folderId) => moveShortcutsTo([detailFresh.id], folderId, null)}
-          onCreateFolder={openCreateFolder}
           onSaveTrigger={async (s, trigger) => {
             await updateTriggerMut.mutateAsync({ s, trigger });
           }}
@@ -9773,7 +9455,32 @@ function Workspace({
           <Icon d={I.arrowUp} size={19} />
         </button>
       )}
-      <Toast toast={toast} onClose={() => setToast(null)} />
+      {/* شريط تنقل سفلي للموبايل — بديل السايدبار على الشاشات
+          الصغيرة: أهم الوجهات بضغطة واحدة وبأهداف لمس مريحة */}
+      <nav className="bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] lg:hidden" aria-label={t("التنقل السفلي")}>
+        <div className="mx-auto flex max-w-xl items-stretch justify-around px-2">
+          {([
+            { key: "home", label: "الرئيسية", icon: I.home, active: section === "home" && view === "default" && smartId === null, run: () => { goHome(); window.scrollTo({ top: 0 }); } },
+            { key: "fav", label: "المفضلة", icon: I.star, active: section === "home" && view === "favorites", run: () => { setSmartId(null); setView("favorites"); setSection("home"); window.scrollTo({ top: 0 }); } },
+            { key: "new", label: "جديد", icon: I.plus, active: false, run: () => setEditor({ open: true, item: null }) },
+            { key: "recent", label: "مؤخراً", icon: I.history, active: section === "home" && view === "used", run: () => { setSmartId(null); setView("used"); setSection("home"); window.scrollTo({ top: 0 }); } },
+            { key: "menu", label: "القائمة", icon: I.menu, active: false, run: () => setDrawerOpen(true) },
+          ] as Array<{ key: string; label: string; icon: LucideIcon; active: boolean; run: () => void }>).map((b) => (
+            <button
+              key={b.key}
+              type="button"
+              aria-label={t(b.label)}
+              aria-current={b.active ? "page" : undefined}
+              onClick={b.run}
+              className={`flex min-h-[54px] min-w-[60px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-2 text-[12px] font-bold ${b.active ? "text-[var(--accent)]" : "text-[var(--dim)]"}`}
+            >
+              <Icon d={b.icon} size={21} />
+              {t(b.label)}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <Toast toast={toast} />
       {newBuild.show && (
         <div dir="rtl" className="fixed inset-x-0 bottom-20 z-[var(--z-toast)] flex justify-center px-4" role="status">
           <div className="toast-card animate-pop elev-pop flex max-w-full items-center gap-3 rounded-[var(--radius)] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-[var(--navy-ink)]">
@@ -10102,7 +9809,6 @@ function BulkActionBar({
   onBulk,
   onExport,
   onClear,
-  onCreateFolder,
 }: {
   count: number;
   folders: FolderRowT[];
@@ -10112,7 +9818,6 @@ function BulkActionBar({
   onBulk: (op: "pin" | "unpin" | "favorite" | "unfavorite" | "trash" | "addTag", tag?: string) => void;
   onExport: () => void;
   onClear: () => void;
-  onCreateFolder?: () => void;
 }) {
   const { lang } = useLang();
   const [tagOpen, setTagOpen] = useState(false);
@@ -10136,7 +9841,6 @@ function BulkActionBar({
           onMove={onMove}
           variant="bar"
           subject={lang === "en" ? "the selected replies" : "الردود المحددة"}
-          onCreateFolder={onCreateFolder}
         />
         <button type="button" aria-label={lang === "en" ? "Pin all selected" : "تثبيت كل المحدد"} data-tip={lang === "en" ? "Pin the whole selection" : "تثبيت التحديد كله في الأعلى"} disabled={busy} onClick={() => onBulk("pin")} className={btn}>
           <Icon d={I.pin} size={15} />
@@ -10223,7 +9927,6 @@ function TrashView({
   onForeverFolder,
   onEmpty,
   emptying,
-  onBrowse,
 }: {
   folders: FolderRowT[];
   shortcuts: Shortcut[];
@@ -10236,7 +9939,6 @@ function TrashView({
   onForeverFolder: (id: number) => void;
   onEmpty: () => void;
   emptying: boolean;
-  onBrowse: () => void;
 }) {
   const { lang } = useLang();
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
@@ -10274,20 +9976,17 @@ function TrashView({
   const empty = folders.length === 0 && shortcuts.length === 0;
   if (empty) {
     return (
-      <div className="legend-trash">
-        <div className="legend-page-head">
-          <h2 className="legend-page-title">{lang === "en" ? "Trash" : "سلة المهملات"}</h2>
-          <span className="legend-page-count">0</span>
+      <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[linear-gradient(150deg,color-mix(in_srgb,var(--accent)_7%,var(--surface)),var(--surface)_60%)] px-4 py-12 text-center shadow-[var(--shadow-1)]">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--accent)_26%,transparent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
+          <Icon d={I.trash} size={28} />
         </div>
-        <div className="legend-empty">
-          <div className="legend-empty-glyph">
-            <Icon d={I.trash} size={28} />
-          </div>
-          <p className="legend-empty-line">{lang === "en" ? "The trash is empty" : "سلة المهملات فاضية"}</p>
-          <button type="button" onClick={onBrowse} className="lux-btn legend-empty-link">
-            {lang === "en" ? "Browse the library" : "تصفح المكتبة"}
-          </button>
-        </div>
+        <p className="text-[18px] font-extrabold">{lang === "en" ? "The trash is empty" : "سلة المهملات فاضية"}</p>
+        <span aria-hidden="true" className="orn-divider"><i /></span>
+        <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
+          {lang === "en"
+            ? "Anything you delete — a reply or a whole folder — lands here first and stays restorable until you delete it forever."
+            : "أي حاجة بتحذفها — رد أو مجلد كامل — بتنزل هنا الأول وبتفضل قابلة للاستعادة لحد ما تحذفها نهائياً بنفسك."}
+        </p>
       </div>
     );
   }
@@ -10320,10 +10019,13 @@ function TrashView({
       </button>
     );
   return (
-    <div className="legend-trash">
-      <div className="legend-page-head mb-3">
-        <h2 className="legend-page-title">{lang === "en" ? "Trash" : "سلة المهملات"}</h2>
-        <span className="legend-page-count">{folders.length + shortcuts.length}</span>
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <p className="flex-1 text-sm leading-relaxed text-[var(--dim)]">
+          {lang === "en"
+            ? "Deleted items stay restorable here. A restored folder brings back everything inside it, exactly as it was."
+            : "العناصر المحذوفة بتفضل قابلة للاستعادة من هنا. المجلد المستعاد بيرجع بكل اللي جواه زي ما كان بالظبط."}
+        </p>
         {confirmEmpty ? (
           <button
             type="button"
@@ -10345,7 +10047,7 @@ function TrashView({
             aria-label={lang === "en" ? "Empty the trash" : "تفريغ سلة المهملات"}
             data-tip={lang === "en" ? "Permanently deletes everything below" : "حذف نهائي لكل اللي تحت"}
             onClick={() => setConfirmEmpty(true)}
-            className="lux-btn legend-danger-text"
+            className="lux-btn flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] font-bold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
           >
             <Icon d={I.eraser} size={15} />
             {lang === "en" ? "Empty trash" : "تفريغ السلة"}
@@ -11535,10 +11237,10 @@ function AccountSection({
       <div className="mt-8">
         <GroupHead label="الملف الشخصي" hint="اسمك وبيانات حسابك الأساسية" />
       </div>
-      <div className="legend-profile-band elev-card mt-5 flex flex-wrap items-center gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
-        <AvatarFace user={user} displayName={displayName} size={96} textClass="text-[26px]" />
+      <div className="elev-card mt-5 flex flex-wrap items-center gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <AvatarFace user={user} displayName={displayName} size={64} textClass="text-[26px]" />
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-[22px] font-extrabold">{displayName}</p>
+          <p className="truncate text-[20px] font-bold">{displayName}</p>
           <p dir="ltr" className="mt-1 truncate text-left font-mono text-sm text-[var(--dim)]">{loginIdLabel(user)}</p>
           <p className="mt-1 text-xs text-[var(--dim)]">
             عضو من {new Date(user.createdAt).toLocaleDateString("ar-EG")}
@@ -12266,7 +11968,6 @@ export const ShortcutCard = memo(function ShortcutCard({
   onPreview,
   onMove,
   onSaveTrigger,
-  onCreateFolder,
   takenTriggers = [],
   folders,
   folderCounts,
@@ -12302,10 +12003,6 @@ export const ShortcutCard = memo(function ShortcutCard({
   onPreview: (s: Shortcut) => void;
   onMove?: (s: Shortcut, folderId: number | null) => void;
   onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
-  /* Opens the create-folder modal from any move menu — one stable
-     callback (perf #2: a fresh closure per card would break the
-     card memo). */
-  onCreateFolder?: () => void;
   /* The user's OTHER triggers (not this card's own) — the
      client-side duplicate check inside the trigger pill. */
   takenTriggers?: string[];
@@ -12531,13 +12228,8 @@ export const ShortcutCard = memo(function ShortcutCard({
         /* Drag starts at the grip only: a press on the trigger
            pill, a button or the title must never start a native
            drag — a drag swallows the click that follows it, so
-           the first tap on the pill sometimes "did nothing".
-           The proof is the ARM (set by the grip's mousedown):
-           a native dragstart always targets the draggable card
-           itself, never the grip, so testing e.target for the
-           grip can never pass — that is why card dragging never
-           started at all. */
-        if (!dragArmedCard) {
+           the first tap on the pill sometimes "did nothing". */
+        if (!(e.target as HTMLElement).closest(".tree-grip")) {
           e.preventDefault();
           return;
         }
@@ -12644,7 +12336,6 @@ export const ShortcutCard = memo(function ShortcutCard({
                 subject={item.title}
                 triggerClassName="p-2.5 shrink-0 card-hover-action"
                 iconPx={16}
-                onCreateFolder={onCreateFolder}
               />
             )}
           </div>
@@ -13203,10 +12894,6 @@ function FolderListPanel({
   onPick,
   excludeIds,
   withSearch = true,
-  /* One-tap folder creation from any picker that shows this panel
-     (editor, card move menu, details panel, bulk bar): opens the
-     create-folder modal; the new folder appears in the list live. */
-  onCreateFolder,
 }: {
   folders: FolderRowT[];
   counts?: Map<number, number>;
@@ -13214,7 +12901,6 @@ function FolderListPanel({
   onPick: (folderId: number | null) => void;
   excludeIds?: Set<number>;
   withSearch?: boolean;
-  onCreateFolder?: () => void;
 }) {
   const [query, setQuery] = useState("");
   return (
@@ -13250,24 +12936,6 @@ function FolderListPanel({
           rowRole="option"
         />
       </div>
-      {onCreateFolder && (
-        <button
-          type="button"
-          aria-label="إنشاء مجلد جديد"
-          onClick={onCreateFolder}
-          className="folder-row lux-btn flex w-full items-center gap-2.5 border-t border-[var(--border)] px-3 py-2.5 text-start font-bold text-[var(--accent-strong)] hover:bg-[var(--surface-hover)]"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent-strong)]">
-            <Icon d={FolderPlus} size={16} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px]">مجلد جديد</span>
-            <span className="block truncate text-xs font-medium text-[var(--faint)]">
-              اسم وأيقونة — وتختاره على طول
-            </span>
-          </span>
-        </button>
-      )}
     </div>
   );
 }
@@ -13368,7 +13036,6 @@ export function MoveToFolderButton({
   subject,
   triggerClassName,
   iconPx = 18,
-  onCreateFolder,
 }: {
   folders: FolderRowT[];
   counts?: Map<number, number>;
@@ -13380,7 +13047,6 @@ export function MoveToFolderButton({
      comfortable cards use p-2/18px, the compact row p-2.5/16px. */
   triggerClassName?: string;
   iconPx?: number;
-  onCreateFolder?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -13487,7 +13153,6 @@ export function MoveToFolderButton({
             counts={counts}
             value={currentFolderId}
             onPick={pick}
-            onCreateFolder={onCreateFolder}
           />
         </FloatingFolderPanel>
       )}
@@ -13506,13 +13171,11 @@ export function FolderPicker({
   counts,
   value,
   onChange,
-  onCreateFolder,
 }: {
   folders: FolderRowT[];
   counts: Map<number, number>;
   value: number | null;
   onChange: (folderId: number | null) => void;
-  onCreateFolder?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -13565,7 +13228,6 @@ export function FolderPicker({
             counts={counts}
             value={value}
             onPick={pick}
-            onCreateFolder={onCreateFolder}
           />
         </FloatingFolderPanel>
       )}
@@ -14229,6 +13891,576 @@ function SearchTriggerPreview({
    staged animation (literal cubic-bezier only) and the copy
    button flips to the check + «اتنسخ» with a success glow for
    2s — the same flip the reply copy buttons use. */
+function MyShortcutsCard({
+  items,
+  onAddFirst,
+  onPickTrigger,
+  query,
+  onToast,
+}: {
+  items: Shortcut[];
+  onAddFirst: () => void;
+  /* Tapping a row types its trigger into the search box, so the
+     search box grows into that reply's preview (the old chips
+     strip did this; the rows do it now). */
+  onPickTrigger?: (trigger: string) => void;
+  /* The search query, so the row whose trigger is typed now can
+     wear the active state. */
+  query?: string;
+  /* The one copy toast (same contract as every copy surface:
+     the button flips for 2s AND the toast fires). */
+  onToast?: (msg: string) => void;
+}) {
+  const { lang, t } = useLang();
+  const [open, setOpen] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const text = useMemo(
+    () => items.map((s) => `${s.trigger} → ${s.title}`).join("\n"),
+    [items],
+  );
+  const copyAll = async () => {
+    if (copying || items.length === 0) return;
+    setCopying(true);
+    const ok = await copyText(text);
+    setCopying(false);
+    if (!ok) return; /* never show a false «اتنسخ» */
+    setCopied(true);
+    onToast?.(t("اتنسخ الكارت كله — الصقه في أي مكان"));
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <section
+      aria-label={t("كارت اختصاراتك")}
+      className="animate-card-in overflow-hidden rounded-[var(--radius)] border border-[var(--border)] glass-panel"
+    >
+      <div className="flex items-center gap-2 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={open ? t("اقفل كارت اختصاراتك") : t("افتح كارت اختصاراتك")}
+          className="lux-btn flex min-w-0 flex-1 items-center gap-2.5 text-start"
+        >
+          <span className="editor-head-icon shrink-0">
+            <Icon d={I.shortcut} size={15} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-extrabold">
+              {t("كارت اختصاراتك")}
+            </span>
+            <span className="block truncate text-xs text-[var(--dim)]">
+              {items.length === 0
+                ? t("لسه مفيش اختصارات — أول ما تضيف واحد هيظهر هنا")
+                : lang === "en"
+                  ? `${items.length} shortcuts — most recently used first`
+                  : `${items.length} اختصار — آخر استخدام الأول`}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
+            {items.length}
+          </span>
+          <span
+            aria-hidden="true"
+            className={`flex shrink-0 text-[var(--dim)] transition-transform duration-300 ${open ? "rotate-180" : ""}`}
+          >
+            <Icon d={I.chevron} size={16} />
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label={copied ? t("اتنسخ الكارت كله") : t("انسخ الكارت كله")}
+          aria-live="polite"
+          aria-busy={copying}
+          disabled={items.length === 0 || copying}
+          onClick={() => void copyAll()}
+          className={`btn-lux flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-bold disabled:opacity-60 ${copied ? "btn-lux-success copy-success" : ""}`}
+        >
+          {copying ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              {t("بيتنسخ…")}
+            </>
+          ) : copied ? (
+            <>
+              <span className="animate-copy-pop flex">
+                <Icon d={I.check} size={15} />
+              </span>
+              {t("اتنسخ")}
+            </>
+          ) : (
+            <>
+              <Icon d={I.copy} size={15} />
+              {t("انسخ الكارت كله")}
+            </>
+          )}
+        </button>
+      </div>
+      {open &&
+        (items.length === 0 ? (
+          <div className="pattern-star border-t border-dashed border-[var(--border)] bg-[var(--surface)] px-4 py-8 text-center">
+            <div className="mb-3 flex justify-center text-[var(--faint)]">
+              <Icon d={I.shortcut} size={40} />
+            </div>
+            <p className="font-semibold">
+              {t("لسه مفيش اختصارات في الكارت")}
+            </p>
+            <span aria-hidden="true" className="orn-divider"><i /></span>
+            <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
+              {t("أول ما تضيف اختصار لأي رد، هيظهر هنا — والكارت كله هيتنسخ بضغطة واحدة.")}
+            </p>
+            <button
+              type="button"
+              onClick={onAddFirst}
+              className="lux-btn mt-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
+            >
+              <Icon d={I.shortcut} size={15} />
+              {t("ضيف أول اختصار")}
+            </button>
+          </div>
+        ) : (
+          <ul className="max-h-80 overflow-y-auto overscroll-contain border-t border-[var(--border)] p-2">
+            {items.map((s, i) => {
+              /* The row whose trigger is typed in the search box
+                 right now: its pill wears the active state (the
+                 filled trig-chip-active style belongs on the pill,
+                 not the full-width row). data-trig-chip keeps the
+                 search preview's tap-outside dismissal from
+                 flickering the panel shut on this press. */
+              const active =
+                query !== undefined &&
+                query.trim() !== "" &&
+                normalizeSearchText(s.trigger ?? "") ===
+                  normalizeSearchText(query.trim());
+              return (
+              <li
+                key={s.id}
+                className="trig-stage"
+                style={{ animationDelay: `${Math.min(i, 12) * 35}ms` } as React.CSSProperties}
+              >
+                <button
+                  type="button"
+                  data-trig-chip
+                  aria-pressed={active}
+                  aria-label={lang === "en" ? `Show reply ${s.title} in search` : `عرض رد ${s.title} في البحث`}
+                  onClick={() => onPickTrigger?.(s.trigger ?? "")}
+                  className={`flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-start hover:bg-[var(--surface-alt)] ${active ? "bg-[var(--surface-alt)]" : ""}`}
+                >
+                  <span dir="auto" className={`trig-chip shrink-0 ${active ? "trig-chip-active" : ""}`}>
+                    {s.trigger}
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 text-[var(--faint)]">
+                    →
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-bold">
+                      {s.title}
+                    </span>
+                    <span className="block truncate text-xs text-[var(--dim)]">
+                      {s.category}
+                    </span>
+                  </span>
+                </button>
+              </li>
+              );
+            })}
+          </ul>
+        ))}
+    </section>
+  );
+}
+
+/* ---------- starter library picker (owner only) ----------
+   «مكتبة بداية»: the owner picks, from his own library, the
+   replies every new account starts with. The choice is stored in
+   site_config ("starter_library") and registration copies the
+   chosen replies into the new account's own library — existing
+   accounts are never touched, and until the owner picks a set new
+   accounts start from the guided empty state. Non-owners never
+   see this card (the server answers isOwner false for them).
+   No reply is invented here: the list is the owner's own library,
+   grouped the way the library itself is ordered. */
+function StarterLibraryPicker({
+  token,
+  shortcuts,
+  folders,
+}: {
+  token: string;
+  shortcuts: Shortcut[];
+  folders: FolderRowT[];
+}) {
+  const { lang, t } = useLang();
+  const queryClient = useQueryClient();
+  const libQuery = useQuery({
+    queryKey: ["starterLibrary", token],
+    queryFn: () => api.getStarterLibrary({ token }),
+  });
+  const [filter, setFilter] = useState("");
+  const [selected, setSelected] = useState<number[]>([]);
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const savedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(savedTimer.current), []);
+  const chosenIds = libQuery.data?.chosen.map((c) => c.id) ?? [];
+  useEffect(() => {
+    setSelected(chosenIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libQuery.data]);
+  const saveMut = useMutation({
+    mutationFn: async (ids: number[]) =>
+      await api.setStarterLibrary({ token, shortcutIds: ids }),
+    onSuccess: () => {
+      setSaveError(null);
+      setSaved(true);
+      window.clearTimeout(savedTimer.current);
+      savedTimer.current = window.setTimeout(() => setSaved(false), 2000);
+      void queryClient.invalidateQueries({
+        queryKey: ["starterLibrary", token],
+      });
+    },
+    onError: (e) =>
+      setSaveError(e instanceof Error ? e.message : "الحفظ متمّش — حاول تاني"),
+  });
+  const groups = useMemo(() => {
+    const q = filter.trim();
+    const list = shortcuts.filter(
+      (s) => !q || searchScore(s, q) >= 0,
+    );
+    const rank = new Map<string, number>();
+    folders.forEach((f, i) => {
+      if (!rank.has(f.name)) rank.set(f.name, i);
+    });
+    const map = new Map<string, Shortcut[]>();
+    for (const s of list) {
+      const arr = map.get(s.category) ?? [];
+      arr.push(s);
+      map.set(s.category, arr);
+    }
+    for (const arr of map.values())
+      arr.sort((a, b) => a.title.localeCompare(b.title, "ar"));
+    return [...map.entries()]
+      .sort(
+        ([a], [b]) =>
+          (rank.get(a) ?? 10000) - (rank.get(b) ?? 10000) ||
+          a.localeCompare(b, "ar"),
+      )
+      .map(([name, items]) => ({ name, items }));
+  }, [shortcuts, folders, filter]);
+  /* Not the owner (or still loading / failed): the picker simply
+     does not exist — it is an owner surface, not a gated error. */
+  if (!libQuery.data?.isOwner) return null;
+  return (
+    <section
+      id="starter-library"
+      aria-label={t("مكتبة بداية")}
+      className="animate-card-in scroll-mt-4 overflow-hidden rounded-[var(--radius)] border border-[var(--border)] glass-panel"
+    >
+      <div className="flex items-start gap-2.5 px-4 py-3.5">
+        <span className="editor-head-icon mt-0.5 shrink-0">
+          <Icon d={Library} size={15} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-extrabold">{t("مكتبة بداية")}</p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--dim)]">
+            {t("اختار الردود اللي أي حساب جديد هيبدأ بيها — بتتنسخ في مكتبته هو، وردودك بتفضل زي ما هي.")}
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
+          {lang === "en"
+            ? `${selected.length} picked`
+            : `مختار ${selected.length}`}
+        </span>
+      </div>
+      {chosenIds.length === 0 && (
+        <p className="border-t border-[var(--border)] px-4 py-2.5 text-[13px] font-semibold text-[var(--dim)]">
+          {t("لسه مخترتش ولا رد — الحسابات الجديدة هتبدأ من صفحة فاضية لحد ما تختار.")}
+        </p>
+      )}
+      <div className="border-t border-[var(--border)] px-4 py-3">
+        <input
+          aria-label={t("دوّر في ردودك")}
+          dir="auto"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder={t("دوّر في ردودك…")}
+          className="w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+        />
+        <div className="mt-3 max-h-80 overflow-y-auto overscroll-contain pe-1">
+          {groups.map((g) => (
+            <div key={g.name} className="mb-3">
+              <p className="mb-1.5 text-xs font-extrabold text-[var(--faint)]">
+                {g.name} · {g.items.length}
+              </p>
+              <ul className="flex flex-col gap-1">
+                {g.items.map((s, i) => {
+                  const on = selected.includes(s.id);
+                  return (
+                    <li
+                      key={s.id}
+                      className={i < 6 ? "trig-stage" : undefined}
+                      style={
+                        i < 6
+                          ? ({ animationDelay: `${i * 35}ms` } as React.CSSProperties)
+                          : undefined
+                      }
+                    >
+                      <label className="lux-btn flex cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 hover:bg-[var(--surface-alt)]">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={() =>
+                            setSelected((prev) =>
+                              on
+                                ? prev.filter((x) => x !== s.id)
+                                : [...prev, s.id],
+                            )
+                          }
+                          className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                        />
+                        <span className="min-w-0 flex-1 truncate text-[14px] font-bold">
+                          {s.title}
+                        </span>
+                        {s.trigger && (
+                          <span dir="auto" className="trig-chip shrink-0">
+                            {s.trigger}
+                          </span>
+                        )}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          {groups.length === 0 && (
+            <p className="py-4 text-center text-sm text-[var(--dim)]">
+              {t("مفيش رد بيطابق بحثك")}
+            </p>
+          )}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-label={t("احفظ مكتبة البداية")}
+            aria-live="polite"
+            aria-busy={saveMut.isPending}
+            disabled={saveMut.isPending}
+            onClick={() => saveMut.mutate(selected)}
+            className={`btn-lux flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-bold disabled:opacity-60 ${saved ? "btn-lux-success copy-success" : ""}`}
+          >
+            {saveMut.isPending ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                {t("بيتحفظ…")}
+              </>
+            ) : saved ? (
+              <>
+                <span className="animate-copy-pop flex">
+                  <Icon d={I.check} size={15} />
+                </span>
+                {t("اتحفظت")}
+              </>
+            ) : (
+              <>
+                <Icon d={I.check} size={15} />
+                {t("احفظ مكتبة البداية")}
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelected([])}
+            disabled={selected.length === 0}
+            className="lux-btn rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold hover:border-[var(--border-strong)] disabled:opacity-60"
+          >
+            {t("امسح الاختيار")}
+          </button>
+        </div>
+        {saveError && (
+          <p role="alert" className="mt-2 text-xs font-semibold text-[var(--danger)]">
+            {saveError}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- «أكمل اختصاراتك» ----------
+   Guided completion: the trigger-less replies, most-used first,
+   one at a time, with the easiest suggested trigger one tap away.
+   One tap assigns + auto-advances (the list shrinks, the next
+   reply slides in); «تخطَّ» skips. The progress line counts the
+   whole library (X of Y replies have shortcuts) so the coverage
+   is visible at a glance. */
+function CompleteShortcutsPanel({
+  withoutTrigger,
+  withCount,
+  total,
+  takenTriggersById,
+  onSaveTrigger,
+}: {
+  withoutTrigger: Shortcut[];
+  withCount: number;
+  total: number;
+  takenTriggersById: Map<number, string[]>;
+  onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
+}) {
+  const { lang, t } = useLang();
+  const ordered = useMemo(
+    () =>
+      [...withoutTrigger].sort(
+        (a, b) => b.usageCount - a.usageCount || a.id - b.id,
+      ),
+    [withoutTrigger],
+  );
+  const [open, setOpen] = useState(true);
+  const [idx, setIdx] = useState(0);
+  const [busy, setBusy] = useState(false);
+  /* The list shrinks as triggers are assigned — clamp the cursor. */
+  useEffect(() => {
+    setIdx((i) =>
+      ordered.length === 0 ? 0 : Math.min(i, ordered.length - 1),
+    );
+  }, [ordered.length]);
+  const current = ordered[idx] ?? null;
+  const suggestions = useMemo(
+    () =>
+      current
+        ? suggestTriggers(current, takenTriggersById.get(current.id) ?? [], "")
+        : [],
+    [current, takenTriggersById],
+  );
+  const pct = total > 0 ? Math.round((withCount / total) * 100) : 100;
+  if (ordered.length === 0) {
+    return (
+      <div className="animate-card-in flex items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+        <span className="text-[var(--accent)]">
+          <Icon d={I.check} size={16} />
+        </span>
+        <p className="text-sm font-bold">{t("كل الردود ليها اختصارات ✓")}</p>
+      </div>
+    );
+  }
+  return (
+    <section
+      aria-label={t("أكمل اختصاراتك")}
+      className="animate-card-in overflow-hidden rounded-[var(--radius)] border border-[var(--border)] glass-panel"
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="lux-btn flex w-full items-center gap-2.5 px-4 py-3.5 text-start"
+      >
+        <span className="editor-head-icon shrink-0">
+          <Icon d={I.sparkles} size={15} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-extrabold">
+            {t("أكمل اختصاراتك")}
+          </span>
+          <span className="mt-0.5 block text-[13px] leading-relaxed text-[var(--dim)]">
+            {lang === "en"
+              ? `${withCount} of ${total} replies have shortcuts — one tap each.`
+              : `${withCount} من ${total} رد ليهم اختصار — دوسة واحدة لكل رد.`}
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
+          {pct}٪
+        </span>
+        <span
+          className={`shrink-0 text-[var(--dim)] transition-transform ${open ? "rotate-180" : ""}`}
+        >
+          <Icon d={I.chevron} size={16} />
+        </span>
+      </button>
+      {open && current && (
+        <div className="border-t border-[var(--border)] px-4 py-3">
+          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-alt)]">
+            <span
+              className="block h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <div className="mt-3 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-extrabold">
+                {current.title}
+              </p>
+              <p className="mt-0.5 text-[13px] text-[var(--dim)]">
+                {current.category}
+                {current.usageCount > 0
+                  ? ` · ${lang === "en" ? `copied ${current.usageCount} times` : `اتنسخ ${current.usageCount} مرة`}`
+                  : ""}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
+              {idx + 1} / {ordered.length}
+            </span>
+          </div>
+          {suggestions.length > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {suggestions.map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (busy) return;
+                    setBusy(true);
+                    void onSaveTrigger(current, sug).finally(() =>
+                      setBusy(false),
+                    );
+                  }}
+                  className="lux-btn trig-chip"
+                >
+                  <Icon d={I.shortcut} size={13} />
+                  <span dir="auto">{sug}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-[13px] leading-relaxed text-[var(--dim)]">
+              {t("مفيش اقتراح جاهز للرد ده — دوس على الاختصار واكتب واحد بنفسك.")}
+            </p>
+          )}
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || ordered.length <= 1}
+              onClick={() => setIdx((i) => (i + 1) % ordered.length)}
+              className="lux-btn rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold disabled:opacity-60"
+            >
+              {t("تخطَّ")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="lux-btn rounded-full px-3 py-2 text-sm font-bold text-[var(--dim)] hover:text-[var(--text)]"
+            >
+              {t("أقفل")}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------- مشاركة الاختصارات واستيرادها ----------
+   Export MY triggers as a JSON file (trigger → title + body +
+   category) for the team; import a teammate's file into my own
+   account. Rules, enforced here AND by the server (updateShortcut
+   / createShortcut re-validate uniqueness): only FREE triggers
+   are imported — a trigger I already have is shown as a conflict
+   and skipped, never overwritten. A trigger whose reply I already
+   have (same title + body) is LINKED to my reply; otherwise the
+   reply is created with its trigger. A clear before/after summary
+   closes the flow. */
 function ShareShortcutsRow({
   shortcuts,
   onSaveTrigger,
@@ -14457,6 +14689,7 @@ function ShareShortcutsRow({
 function ShortcutsView({
   token,
   shortcuts,
+  folders,
   query,
   onCopy,
   onSaveTrigger,
@@ -14466,6 +14699,7 @@ function ShortcutsView({
 }: {
   token: string;
   shortcuts: Shortcut[];
+  folders: FolderRowT[];
   query: string;
   onCopy: (s: Shortcut) => Promise<CopyResult>;
   onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
@@ -14526,6 +14760,37 @@ function ShortcutsView({
         ),
     [shortcuts, searching, q],
   );
+  /* Folder groups follow the folder tree's own order, so the view
+     reads the same way the library does — but inside each group
+     the most-used triggers stand first, with a small live count
+     that makes the order legible. */
+  const groups = useMemo(() => {
+    const rank = new Map<string, number>();
+    folders.forEach((f, i) => {
+      if (!rank.has(f.name)) rank.set(f.name, i);
+    });
+    const map = new Map<string, Shortcut[]>();
+    for (const s of withTrigger) {
+      const arr = map.get(s.category) ?? [];
+      arr.push(s);
+      map.set(s.category, arr);
+    }
+    for (const arr of map.values()) {
+      arr.sort(
+        (a, b) =>
+          b.usageCount - a.usageCount ||
+          (a.trigger ?? "").localeCompare(b.trigger ?? "", "ar"),
+      );
+    }
+    return [...map.entries()]
+      .sort(
+        ([a], [b]) =>
+          (rank.get(a) ?? 10000) - (rank.get(b) ?? 10000) ||
+          a.localeCompare(b, "ar"),
+      )
+      .map(([name, items]) => ({ name, items }));
+  }, [withTrigger, folders]);
+
   /* The empty state's one obvious first action: jump to the
      most-used reply still waiting for a trigger and flash its
      row, so the eye lands exactly on the pill to tap. */
@@ -14539,24 +14804,6 @@ function ShortcutsView({
       )[0] ?? null,
     [withoutTrigger],
   );
-  const [miniQ, setMiniQ] = useState("");
-  const miniList = useMemo(() => {
-    const mq = miniQ.trim();
-    if (!mq) return withoutTrigger;
-    return withoutTrigger.filter((x) => searchScore(x, mq) >= 0);
-  }, [withoutTrigger, miniQ]);
-  const copyAllKeys = async () => {
-    /* The card copies as `trigger → title` lines joined by a
-       newline — the same format the old shortcuts card used. */
-    const items = allTriggers;
-    const text = items.map((s) => `${s.trigger} → ${s.title}`).join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      onToast?.(lang === "en" ? "All shortcuts copied" : "اتنسخت كل الاختصارات");
-    } catch {
-      onToast?.(lang === "en" ? "Copy failed — try again" : "النسخ فشل — حاول تاني");
-    }
-  };
   const jumpToFirstFree = () => {
     if (!firstFree) return;
     setFlashId(firstFree.id);
@@ -14568,98 +14815,55 @@ function ShortcutsView({
   };
 
   return (
-    <div className="legend-keyring flex flex-col gap-6">
-      {/* The keyring: the 5 keys ARE the page. */}
-      <div>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-[20px] font-extrabold leading-snug">{lang === "en" ? "Your keys" : "مفاتيحك"}</h2>
-          {allTriggers.length > 0 && (
-            <button type="button" onClick={() => void copyAllKeys()} className="lux-btn legend-quiet-btn">
-              {lang === "en" ? "Copy all keys" : "نسخ الكارت كله"}
-            </button>
-          )}
-        </div>
-        {allTriggers.length > 0 ? (
-          <div className="legend-keyrow">
-            {allTriggers.map((x) => (
-              <div key={x.id} className="legend-bigkey">
-                <button
-                  type="button"
-                  onClick={() => onPickTrigger(x.trigger ?? "")}
-                  aria-label={lang === "en" ? `Show reply ${x.title} in search` : `عرض رد ${x.title} في البحث`}
-                  className="lux-btn legend-bigkey-face"
-                >
-                  <span dir="auto" className="legend-bigkey-trig">{x.trigger}</span>
-                  <span className="legend-bigkey-title">{x.title}</span>
-                  <span className="legend-bigkey-meta">
-                    {x.category} · {x.usageCount} {lang === "en" ? "uses" : "استخدام"}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onCopy(x)}
-                  aria-label={lang === "en" ? `Copy reply ${x.title}` : `نسخ رد ${x.title}`}
-                  className="lux-btn legend-bigkey-copy"
-                >
-                  <Icon d={I.copy} size={15} />
-                  {lang === "en" ? "Copy" : "نسخ"}
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-4 text-center">
-            <p className="flex items-center justify-center gap-1.5 text-sm font-bold leading-relaxed">
-              <Icon d={I.shortcut} size={15} />
-              {t("الاختصار كلمة قصيرة بتكتبها في البحث — أو في شريط الاختصارات — فتجيب الرد ده على طول من غير ما تدوّر عليه.")}
-            </p>
-            <button
-              type="button"
-              onClick={jumpToFirstFree}
-              disabled={!firstFree}
-              className="lux-btn mt-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] disabled:opacity-60"
-            >
-              <Icon d={I.shortcut} size={15} />
-              {t("ضيف أول اختصار")}
-            </button>
-          </div>
-        )}
-        <p className="legend-progress">
-          {lang === "en"
-            ? `${withTrigger.length} of ${shortcuts.length} replies have a shortcut`
-            : `${withTrigger.length} من ${shortcuts.length} رد ليهم اختصار`}
-        </p>
+    <div className="flex flex-col gap-6">
+      {/* «كارت اختصاراتك» — every trigger → reply in one card,
+          copyable as plain text in one tap. */}
+      <MyShortcutsCard items={allTriggers} onAddFirst={jumpToFirstFree} onPickTrigger={onPickTrigger} query={q} onToast={onToast} />
+      {/* «أكمل اختصاراتك» — guided completion, most-used first,
+          one tap per reply. */}
+      <CompleteShortcutsPanel
+        withoutTrigger={withoutTrigger}
+        withCount={withTrigger.length}
+        total={shortcuts.length}
+        takenTriggersById={takenTriggersById}
+        onSaveTrigger={onSaveTrigger}
+      />
+      {/* Share + import. (The «مكتبة بداية» pill that sat here
+          was removed 2026-11-27 at the owner's call — the picker
+          itself stays at the bottom of this view.) */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <ShareShortcutsRow
+          shortcuts={shortcuts}
+          onSaveTrigger={onSaveTrigger}
+          onCreateShortcut={onCreateShortcut}
+        />
       </div>
-      {withoutTrigger.length > 0 && (
-        <section aria-label={t("ردود من غير اختصار")}>
-          <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[var(--dim)]">
-            <span className="editor-label-icon">
-              <Icon d={I.shortcut} size={14} />
-            </span>
-            {t("ردود لسه ملهاش اختصار")}
-            <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
-              {withoutTrigger.length}
-            </span>
-            <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
-          </h3>
-          <input
-            value={miniQ}
-            onChange={(e) => setMiniQ(e.target.value)}
-            placeholder={lang === "en" ? "Search replies without a shortcut…" : "دوّر في الردود اللي لسه من غير اختصار…"}
-            aria-label={lang === "en" ? "Search replies without a shortcut" : "بحث في الردود اللي من غير اختصار"}
-            className="legend-mini-search mb-3 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm outline-none placeholder:text-[var(--faint)] focus:border-[var(--accent)]"
-          />
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {miniList.map((x) => (
-              <TriggerRow key={x.id} s={x} onCopy={onCopy} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggersById.get(x.id) ?? []} highlight={flashId === x.id} />
-            ))}
-          </ul>
-          {miniList.length === 0 && (
-            <p className="py-6 text-center text-sm text-[var(--dim)]">{t("مفيش نتيجة مطابقة لبحثك")}</p>
-          )}
-        </section>
+      {withTrigger.length === 0 && withoutTrigger.length > 0 && !searching ? (
+        /* No triggers yet: one clear line saying what a shortcut
+           is, plus one obvious first action — no lecture. */
+        <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-4 text-center">
+          <p className="flex items-center justify-center gap-1.5 text-sm font-bold leading-relaxed">
+            <Icon d={I.shortcut} size={15} />
+            {t("الاختصار كلمة قصيرة بتكتبها في البحث — أو في شريط الاختصارات — فتجيب الرد ده على طول من غير ما تدوّر عليه.")}
+          </p>
+          <button
+            type="button"
+            onClick={jumpToFirstFree}
+            disabled={!firstFree}
+            className="lux-btn mt-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] disabled:opacity-60"
+          >
+            <Icon d={I.shortcut} size={15} />
+            {t("ضيف أول اختصار")}
+          </button>
+        </div>
+      ) : (
+        <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-3 text-sm leading-relaxed text-[var(--dim)]">
+          {lang === "en"
+            ? `${withTrigger.length} trigger${withTrigger.length === 1 ? "" : "s"} — type any trigger in the search above or in the shortcut bar to jump straight to its reply. Each trigger belongs to you only.`
+            : `${withTrigger.length} اختصار — اكتب أي اختصار في البحث اللي فوق أو في «شريط الاختصارات» عشان توصل لرده على طول. كل اختصار بتاعك انت بس.`}
+        </p>
       )}
-      {withTrigger.length === 0 && withoutTrigger.length === 0 && (
+      {withTrigger.length === 0 && withoutTrigger.length === 0 ? (
         <div className="pattern-star rounded-[var(--radius)] border border-dashed border-[var(--border)] bg-[var(--surface)] px-4 py-10 text-center">
           <div className="mb-3 flex justify-center text-[var(--faint)]">
             <Icon d={I.shortcut} size={40} />
@@ -14676,169 +14880,56 @@ function ShortcutsView({
               : t("الاختصار كلمة قصيرة بتكتبها في البحث فتجيب الرد على طول. ضيف أول رد من الرئيسية، وبعدها ادّيله اختصار من هنا.")}
           </p>
         </div>
+      ) : (
+        <>
+          {groups.map((g) => (
+            <section key={g.name} aria-label={g.name}>
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[var(--dim)]">
+                <span className="editor-label-icon">
+                  <Icon d={I.folder} size={14} />
+                </span>
+                {g.name}
+                <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
+                  {g.items.length}
+                </span>
+                <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
+              </h3>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {g.items.map((s) => (
+                  <TriggerRow key={s.id} s={s} onCopy={onCopy} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggersById.get(s.id) ?? []} />
+                ))}
+              </ul>
+            </section>
+          ))}
+          {withoutTrigger.length > 0 && (
+            <section aria-label={t("ردود من غير اختصار")}>
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[var(--dim)]">
+                <span className="editor-label-icon">
+                  <Icon d={I.shortcut} size={14} />
+                </span>
+                {t("ردود لسه ملهاش اختصار")}
+                <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
+                  {withoutTrigger.length}
+                </span>
+                <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
+              </h3>
+              <p className="mb-2 text-[13px] leading-relaxed text-[var(--dim)]">
+                {t("دوس «أضف اختصار» على أي رد من اللي تحت واكتب له كلمة — دوسة واحدة وبيتحفظ.")}
+              </p>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {withoutTrigger.map((s) => (
+                  <TriggerRow key={s.id} s={s} onCopy={onCopy} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggersById.get(s.id) ?? []} highlight={flashId === s.id} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
-      {/* Import / export — one quiet row of text buttons at the bottom. */}
-      <div className="legend-shortcuts-foot">
-        <ShareShortcutsRow
-          shortcuts={shortcuts}
-          onSaveTrigger={onSaveTrigger}
-          onCreateShortcut={onCreateShortcut}
-        />
-      </div>
-      {/* Starter library picker — the 2026-11-27 decision kept the
-          picker (the PILL was the only thing removed). Owner-only;
-          a quiet section at the very bottom, below the no-trigger
-          mini-grid, in the legendary hairline language — never a
-          card, never the hero. */}
-      <StarterLibraryPicker token={token} shortcuts={shortcuts} onToast={onToast} />
+      {/* Owner only: «مكتبة بداية» — the starter set for new
+          accounts, picked from his own library. Renders nothing
+          for anyone else. */}
+      <StarterLibraryPicker token={token} shortcuts={shortcuts} folders={folders} />
     </div>
-  );
-}
-
-/* ---------- starter library picker ----------
-   The owner picks which of his own replies every new account
-   starts with (get/setStarterLibrary; new-user seeding happens
-   server-side at registration — this UI only chooses the set).
-   Non-owners get isOwner false and the section renders nothing;
-   while the query is loading it renders nothing either, so no
-   empty frame ever flashes. Chosen replies sit first, in the
-   saved order; the rest follow in library order. */
-function StarterLibraryPicker({
-  token,
-  shortcuts,
-  onToast,
-}: {
-  token: string;
-  shortcuts: Shortcut[];
-  onToast?: (msg: string) => void;
-}) {
-  const { lang, t } = useLang();
-  const queryClient = useQueryClient();
-  const [q, setQ] = useState("");
-  const [chosenIds, setChosenIds] = useState<number[]>([]);
-  const [seeded, setSeeded] = useState(false);
-  const libQuery = useQuery({
-    queryKey: ["starterLibrary", token],
-    queryFn: () => api.getStarterLibrary({ token }),
-  });
-  useEffect(() => {
-    if (libQuery.data && !seeded) {
-      setChosenIds(libQuery.data.chosen.map((c) => c.id));
-      setSeeded(true);
-    }
-  }, [libQuery.data, seeded]);
-  const saveMut = useMutation({
-    mutationFn: async (ids: number[]) =>
-      await api.setStarterLibrary({ token, shortcutIds: ids }),
-    onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ["starterLibrary", token] });
-      onToast?.(
-        lang === "en"
-          ? `Starter library saved — ${res.saved} replies`
-          : `اتحفظت مكتبة البداية — ${res.saved} رد`,
-      );
-    },
-    onError: () =>
-      onToast?.(
-        lang === "en" ? "Save failed — try again" : "الحفظ متمّش — حاول تاني",
-      ),
-  });
-  const savedIds = useMemo(
-    () => (libQuery.data?.chosen ?? []).map((c) => c.id),
-    [libQuery.data],
-  );
-  const dirty =
-    chosenIds.length !== savedIds.length ||
-    chosenIds.some((id, i) => id !== savedIds[i]);
-  const chosenSet = useMemo(() => new Set(chosenIds), [chosenIds]);
-  const visible = useMemo(() => {
-    const mq = q.trim();
-    const rows = shortcuts.filter((s) => !mq || searchScore(s, mq) >= 0);
-    const chosen = chosenIds
-      .map((id) => rows.find((s) => s.id === id))
-      .filter((s): s is Shortcut => !!s);
-    const rest = rows.filter((s) => !chosenSet.has(s.id));
-    return [...chosen, ...rest];
-  }, [shortcuts, q, chosenIds, chosenSet]);
-  const toggle = (id: number) =>
-    setChosenIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
-  if (!libQuery.data?.isOwner) return null;
-  return (
-    <section id="starter-library" aria-label={t("مكتبة بداية")} className="legend-starter">
-      <h3 className="mb-1 flex items-center gap-2 text-sm font-extrabold text-[var(--dim)]">
-        {t("مكتبة بداية")}
-        <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-bold text-[var(--faint)]">
-          {chosenIds.length}
-        </span>
-        <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
-      </h3>
-      <p className="mb-3 text-[13px] leading-relaxed text-[var(--dim)]">
-        {t("اختار الردود اللي أي حساب جديد هيبدأ بيها — بتتنسخ في مكتبته هو، وردودك بتفضل زي ما هي.")}
-      </p>
-      {chosenIds.length === 0 && (
-        <p className="mb-3 text-[13px] leading-relaxed text-[var(--faint)]">
-          {t("لسه مخترتش ولا رد — الحسابات الجديدة هتبدأ من صفحة فاضية لحد ما تختار.")}
-        </p>
-      )}
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder={t("دوّر في ردودك…")}
-        aria-label={t("دوّر في ردودك")}
-        className="legend-mini-search mb-1 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm outline-none placeholder:text-[var(--faint)] focus:border-[var(--accent)]"
-      />
-      <ul className="max-h-[320px] overflow-y-auto">
-        {visible.map((s) => (
-          <li key={s.id}>
-            <label className="flex cursor-pointer items-center gap-2.5 border-b border-[var(--hairline)] py-2 last:border-b-0">
-              <input
-                type="checkbox"
-                checked={chosenSet.has(s.id)}
-                onChange={() => toggle(s.id)}
-                aria-label={s.title}
-                className="h-4 w-4 shrink-0 accent-[var(--accent)]"
-              />
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text)]">
-                {s.title}
-              </span>
-              <span className="shrink-0 text-[12px] text-[var(--faint)]">
-                {s.category}
-                {s.trigger ? ` · ${s.trigger}` : ""}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      {visible.length === 0 && (
-        <p className="py-6 text-center text-sm text-[var(--dim)]">
-          {t("مفيش نتيجة مطابقة لبحثك")}
-        </p>
-      )}
-      <div className="mt-3 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => saveMut.mutate(chosenIds)}
-          disabled={!dirty || saveMut.isPending}
-          className="lux-btn rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] disabled:opacity-60"
-        >
-          {saveMut.isPending
-            ? lang === "en"
-              ? "Saving…"
-              : "بيتحفظ…"
-            : t("احفظ مكتبة البداية")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setChosenIds([])}
-          disabled={chosenIds.length === 0}
-          className="lux-btn text-sm font-bold text-[var(--dim)] hover:text-[var(--text)] disabled:opacity-50"
-        >
-          {t("امسح الاختيار")}
-        </button>
-      </div>
-    </section>
   );
 }
 
@@ -15145,7 +15236,6 @@ function BulkModal({
   onClose: () => void;
   onImport: (items: BulkItem[]) => void;
 }) {
-  const { lang } = useLang();
   const [text, setText] = useState("");
   const BULK_EXAMPLE = `ترحيب سريع
 أهلاً بيك 🤍
@@ -15170,8 +15260,8 @@ function BulkModal({
   useBodyScrollLock(true);
 
   return (
-    <div className="legend-sheet-wrap animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim)] sm:items-center" role="dialog" aria-modal="true" aria-label="إضافة جماعية" onClick={attemptClose} ref={dialogRef}>
-      <div className="legend-sheet animate-sheet elev-pop max-h-[92vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[var(--radius)] glass-panel p-5 sm:rounded-[var(--radius)]" onClick={(e) => e.stopPropagation()}>
+    <div className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim)] backdrop-blur-[2px] sm:items-center" role="dialog" aria-modal="true" aria-label="إضافة جماعية" onClick={attemptClose} ref={dialogRef}>
+      <div className="animate-sheet elev-pop max-h-[92vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[var(--radius)] glass-panel p-5 sm:rounded-[var(--radius)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold">إضافة جماعية</h2>
           <button type="button" aria-label="قفل الإضافة الجماعية" data-tip="قفل" data-tip-pos="below" onClick={attemptClose} className="lux-btn lux-row rounded-[var(--radius)] p-2 text-[var(--dim)] hover:text-[var(--text)]">
@@ -15223,7 +15313,9 @@ function BulkModal({
         />
         </span>
         <p className="mt-1.5 text-sm text-[var(--dim)]" aria-live="polite">
-          {`${parsed.items.length} ${lang === "en" ? "replies ready" : "ردود جاهزة"}${parsed.errors > 0 ? ` — ${parsed.errors} ${lang === "en" ? "blocks skipped" : "بلوك ناقص (هيتخطى)"}` : ""}`}
+          {text.trim()
+            ? `اتعرف على ${parsed.items.length} رد جاهز للإضافة${parsed.errors > 0 ? ` — و${parsed.errors} بلوك ناقص (هيتخطى)` : ""}`
+            : "لسه مفيش نص ملصوق"}
         </p>
         {confirmClose && (
           <div ref={confirmRef} role="alert" className="animate-rise mt-2 rounded-[var(--radius)] bg-[var(--warning-soft)] px-3.5 py-3">

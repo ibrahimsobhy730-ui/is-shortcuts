@@ -61,7 +61,6 @@ export function EditorModal({
   initialTitle,
   onClose,
   onSaved,
-  onCreateFolder,
 }: {
   token: string;
   userId: number;
@@ -78,9 +77,6 @@ export function EditorModal({
   initialTitle?: string;
   onClose: () => void;
   onSaved: () => void;
-  /* Opens the create-folder modal from the folder picker — the new
-     folder appears in the picker list live. */
-  onCreateFolder?: () => void;
 }) {
   const queryClient = useQueryClient();
   // Autosave: an unfinished NEW shortcut is kept as a draft on this
@@ -694,14 +690,14 @@ export function EditorModal({
   );
 
   return (
-    <div className="legend-sheet-wrap animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim)] sm:items-center" role="dialog" aria-modal="true" aria-label={item ? "تعديل رد" : "رد جديد"}
+    <div className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim)] backdrop-blur-[2px] sm:items-center" role="dialog" aria-modal="true" aria-label={item ? "تعديل رد" : "رد جديد"}
       ref={dialogRef}
       onClick={(e) => {
         if (e.target === e.currentTarget) attemptClose();
       }}
     >
       <div
-        className="legend-sheet animate-sheet elev-pop flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[var(--radius)] glass-panel sm:rounded-[var(--radius)]"
+        className="animate-sheet elev-pop flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[var(--radius)] glass-panel sm:rounded-[var(--radius)]"
       >
         <div className="flex items-center justify-between px-5 pt-5">
           <h2 className="flex items-center gap-2.5 text-xl font-semibold">
@@ -715,22 +711,6 @@ export function EditorModal({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
-          {/* LEGENDARY — live preview on top: exactly what the
-              finished card looks like in the grid; typing updates
-              it live. */}
-          <div className="legend-live-preview mt-5">
-            <p className="legend-live-preview-label">معاينة حية — شكل الرد النهائي</p>
-            <div className="legend-live-preview-card">
-              {trigger.trim() && (
-                <span dir="auto" className="legend-keycap legend-keycap-sm">{trigger.trim()}</span>
-              )}
-              <p className="legend-live-preview-title">{title.trim() || "اسم الرد…"}</p>
-              {mediaList.length > 0 && (
-                <ReplyMediaBlock media={mediaList} title={title} compact />
-              )}
-              <p className="legend-live-preview-body">{body.trim() || "نص الرد…"}</p>
-            </div>
-          </div>
           {/* A new reply starts blank — title, trigger, body. No
               invented drafts. */}
           {!item && (draftSaved || draft) && (
@@ -989,7 +969,6 @@ export function EditorModal({
                   counts={folderCounts}
                   value={folderId}
                   onChange={setFolderId}
-                  onCreateFolder={onCreateFolder}
                 />
                 <span className="mt-1 block text-xs text-[var(--dim)]">
                   الرد هيظهر جوه المجلد ده في مكتبتك — اختار مكانه المناسب من كل مجلداتك.

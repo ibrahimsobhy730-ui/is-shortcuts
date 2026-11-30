@@ -26,7 +26,7 @@ type ExtensionInstallGuideProps = {
   downloadUrl?: string;
 };
 
-export type GuideStep = {
+type GuideStep = {
   id: string;
   badgeAr: string;
   badgeEn: string;
@@ -41,7 +41,7 @@ export type GuideStep = {
   hotspot?: { top: string; left: string; labelAr: string; labelEn: string };
 };
 
-export const STEPS: GuideStep[] = [
+const STEPS: GuideStep[] = [
   {
     id: "download",
     badgeAr: "المرحلة 1 · التحميل",
