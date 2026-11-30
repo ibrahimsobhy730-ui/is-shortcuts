@@ -2418,6 +2418,9 @@ const EN: Record<string, string> = {
   "إضافة اختصار جديد": "Add a new reply",
   "إضافة اختصار جديد إلى مكتبتك": "Add a new reply to your library",
   "جديد": "New",
+  "رد جديد": "New reply",
+  "أضف الاكستنشن": "Add the extension",
+  "أضف الاكستنشن — فيديو الشرح والتحميل": "Add the extension — the install video and download",
   "إضافة جماعية بلصق مجموعة ردود": "Bulk-add by pasting several replies",
   "إضافة مجموعة ردود مرة واحدة باللصق": "Add several replies at once by pasting",
   "جماعية": "Bulk add",
@@ -2430,6 +2433,7 @@ const EN: Record<string, string> = {
   "مضغوط": "Compact",
   "مريح": "Comfortable",
   "شبكة": "Grid",
+  "قائمة": "List",
   "عرض مضغوط": "Compact view",
   "عرض مريح": "Comfortable view",
   "عرض شبكة": "Grid view",
@@ -5111,12 +5115,24 @@ function Workspace({
     sibs.forEach((f, i) => {
       f.sortOrder = i;
     });
-    snap.folders
-      .filter((f) => f.parentId === oldParent && f.id !== fid)
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
-      .forEach((f, i) => {
-        f.sortOrder = i;
-      });
+    /* Same-parent reorder: the loop above already renumbered
+       EVERY sibling in the new order. Renumbering the old
+       parent's leftovers here would overwrite it — when the
+       folder stays in its parent, the old parent IS the new
+       parent, so this loop re-sorted the same rows back into
+       the old order and left duplicate sortOrders (folder
+       reorder silently un-did itself; found by the 2026-11-30
+       drag verification). Only renumber the old parent when
+       the folder actually changed parents — the same guard
+       moveShortcutsTo already has. */
+    if (oldParent !== newParent) {
+      snap.folders
+        .filter((f) => f.parentId === oldParent && f.id !== fid)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+        .forEach((f, i) => {
+          f.sortOrder = i;
+        });
+    }
     applySnapshot(snap);
     showToast(t("اتنقل المجلد واتحفظ مكانه"), "success", { label: t("تراجع"), run: doUndo });
   };
@@ -6554,7 +6570,7 @@ function Workspace({
     return rank;
   }, [childFolders]);
   const visibleItems = displayList.slice(0, visibleCount);
-  const groupedView = false; /* LEGENDARY: folder-group headers deleted — home is one 2-col card grid; folders live in the strip above. */
+  const groupedView = true; /* Owner order 2026-11-30: folders are wide rows on home — the folder-bar header + its first replies, like his screenshot. */
   const groups = useMemo(() => {
     if (!groupedView) return [];
     const map = new Map<string, Shortcut[]>();
@@ -7094,7 +7110,36 @@ function Workspace({
           >
             <Logo size={40} />
           </button>
-          <div className="min-w-0 flex-1" aria-hidden="true" />
+          {/* Top bar actions — the owner's order (2026-11-30):
+              the bar's middle was dead space («مش مستغل خالص»).
+              Two REAL actions fill it now: «+ رد جديد» (accent)
+              and «أضف الاكستنشن» (secondary, hidden below sm —
+              it also lives in the deck). Labels hide below lg,
+              so the bar stays clean at narrow widths. */}
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              aria-label={t("رد جديد")}
+              data-tip={t("رد جديد — إنشاء رد من الصفر")}
+              data-tip-pos="below"
+              onClick={() => setEditor({ open: true, item: null })}
+              className="lux-btn flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-[13px] font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
+            >
+              <Icon d={I.plus} size={16} />
+              <span className="hidden lg:inline">{t("رد جديد")}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={t("أضف الاكستنشن")}
+              data-tip={t("أضف الاكستنشن — فيديو الشرح والتحميل")}
+              data-tip-pos="below"
+              onClick={() => goSection("extension")}
+              className="lux-btn hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-[13px] font-bold text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)] sm:flex"
+            >
+              <Icon d={I.puzzle} size={16} />
+              <span className="hidden lg:inline">{t("أضف الاكستنشن")}</span>
+            </button>
+          </div>
           {/* Shortcut bar: the fast trigger panel — one visible
               button, no keyboard shortcut (custom keyboard shortcuts
               were removed and stay removed). */}
@@ -7484,7 +7529,6 @@ function Workspace({
             strip; search, chips and the strip stay. */}
         {view !== "shortcuts" && view !== "trash" && (
         <section className="cmd-deck animate-rise relative mt-6" aria-label={t("لوحة الأوامر")}>
-          <div className="cmd-deck-glow" aria-hidden="true" />
           {heroHidden ? (
             <div className="cmd-deck-strip">
               <p dir="rtl" lang="ar" className="verse cmd-deck-strip-verse">نِعْمَةً مِّنْ عِندِنَا ۚ كَذَٰلِكَ نَجْزِي مَن شَكَرَ</p>
@@ -7566,7 +7610,7 @@ function Workspace({
                 }
               }}
               placeholder={t("اكتب اختصار أو كلمة من الرد…")}
-              className={`h-[64px] w-full rounded-full border bg-[var(--surface)] pe-11 ps-12 text-[18px] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:shadow-[0_10px_28px_-8px_rgba(22,104,196,0.35)] sm:h-[68px] ${searchTrigBest ? "border-[var(--accent)] shadow-[0_10px_32px_-8px_rgba(22,104,196,0.55)]" : "border-[color-mix(in_srgb,var(--accent)_38%,var(--border))] shadow-[0_12px_30px_-10px_rgba(22,104,196,0.40)]"}`}
+              className={`h-[56px] w-full rounded-full border bg-[var(--surface)] pe-11 ps-12 text-[18px] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:shadow-[0_10px_28px_-8px_rgba(22,104,196,0.35)] sm:h-[60px] ${searchTrigBest ? "border-[var(--accent)] shadow-[0_10px_32px_-8px_rgba(22,104,196,0.55)]" : "border-[color-mix(in_srgb,var(--accent)_38%,var(--border))] shadow-[0_12px_30px_-10px_rgba(22,104,196,0.40)]"}`}
             />
             {search && (
               <button
@@ -7788,11 +7832,11 @@ function Workspace({
             four primary view pills with counters riding a sliding
             accent thumb, the remaining views gathered in a «المزيد»
             popover, the combinable «فلاتر» merged into the same
-            row, and the density segmented control (its own sliding
-            thumb) at the opposite end. On small screens the row
-            scrolls sideways under faded edges. Every control drives
-            the same view/filter state as before — only the
-            arrangement changed. */}
+            row; the view switcher (قائمة / مريح / شبكة) lives
+            beside the list counter on home instead. On small
+            screens the row scrolls sideways under faded edges.
+            Every control drives the same view/filter state as
+            before — only the arrangement changed. */}
         {view !== "shortcuts" && view !== "trash" && (
         <div className="header-blur modern-switcher sticky top-[68px] z-30 -mx-4 mt-4 px-4 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="filter-scroll overflow-x-auto">
@@ -7902,9 +7946,9 @@ function Workspace({
                   </span>
                 )}
               </button>
-              {/* Density lives in the «المزيد» popover now, not in
-                  the prime row — the core row is only views +
-                  filters. */}
+              {/* The view switcher (قائمة / مريح / شبكة) lives
+                  beside the list counter on home now — the core
+                  row is only views + filters. */}
             </div>
           </div>
           {moreOpen &&
@@ -7971,40 +8015,10 @@ function Workspace({
                     })}
                   </div>
                 ))}
-                {/* Density lives here now — the core row is only
-                    views + filters. Plain buttons, no sliding thumb
-                    (the popover mounts only while open). */}
-                <div className="mt-1 border-t border-[var(--border)] pt-1">
-                  <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-extrabold text-[var(--faint)]">
-                    {t("كثافة العرض")}
-                  </p>
-                  <div className="flex gap-1 px-1 pb-1" role="group" aria-label={t("كثافة عرض الردود")}>
-                    {(
-                      [
-                        { key: "compact", label: "مضغوط" },
-                        { key: "comfortable", label: "مريح" },
-                        { key: "grid", label: "شبكة" },
-                      ] as Array<{ key: ListDensity; label: string }>
-                    ).map((d) => (
-                      <button
-                        key={d.key}
-                        type="button"
-                        data-density-seg={d.key}
-                        aria-label={lang === "en" ? `${t(d.label)} view` : `عرض ${d.label}`}
-                        data-tip={t(d.key === "compact" ? "قائمة مضغوطة — رد في كل سطر، الأسرع مع مئات الردود" : d.key === "comfortable" ? "بطاقات مريحة — معاينة أطول لكل رد" : "شبكة بطاقات — للتصفح البصري")}
-                        aria-pressed={density === d.key}
-                        onClick={() => setDensity(d.key)}
-                        className={`lux-btn flex-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-bold ${
-                          density === d.key
-                            ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                            : "text-[var(--dim)] hover:text-[var(--text)]"
-                        }`}
-                      >
-                        {t(d.label)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {/* The view switcher (قائمة / مريح / شبكة) used to
+                    live here — it moved beside the list counter
+                    on home (owner order 2026-11-30), visible at
+                    first sight instead of buried in this popover. */}
               </div>,
               document.body,
             )}
@@ -8730,7 +8744,15 @@ function Workspace({
             </div>
           ) : (
             <>
-              <p className="mb-3 text-sm text-[var(--dim)]">
+              {/* List header — the counter + the VISIBLE view
+                  switcher (قائمة / مريح / شبكة), side by side.
+                  Owner order 2026-11-30: the switcher was buried
+                  in the «المزيد» popover — now it sits on home
+                  at first sight, in the normal flow so it stays
+                  visible at 390px too. The choice persists in
+                  localStorage («is-list-density») as before. */}
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[var(--dim)]">
                 {search.trim()
                   ? lang === "en"
                     ? `Results for "${search.trim()}": ${displayList.length} replies — best matches first`
@@ -8750,6 +8772,33 @@ function Workspace({
                   </span>
                 )}
               </p>
+              <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface-alt)] p-1" role="group" aria-label={t("كثافة عرض الردود")}>
+                {(
+                  [
+                    { key: "compact", label: "قائمة", tip: "قائمة مضغوطة — رد في كل سطر، الأسرع مع مئات الردود" },
+                    { key: "comfortable", label: "مريح", tip: "بطاقات مريحة — معاينة أطول لكل رد" },
+                    { key: "grid", label: "شبكة", tip: "شبكة بطاقات — للتصفح البصري" },
+                  ] as Array<{ key: ListDensity; label: string; tip: string }>
+                ).map((d) => (
+                  <button
+                    key={d.key}
+                    type="button"
+                    data-density-seg={d.key}
+                    aria-label={lang === "en" ? `${t(d.label)} view` : `عرض ${d.label}`}
+                    data-tip={t(d.tip)}
+                    aria-pressed={density === d.key}
+                    onClick={() => setDensity(d.key)}
+                    className={`lux-btn flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-bold ${
+                      density === d.key
+                        ? "bg-[var(--surface-elevated)] text-[var(--text)] shadow-[var(--shadow-1)] ring-1 ring-[var(--border)]"
+                        : "text-[var(--dim)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    {t(d.label)}
+                  </button>
+                ))}
+              </div>
+              </div>
               {groupedView ? (
                 <div className="flex flex-col gap-10">
                   {groups.map((g, gi) => {
@@ -13946,7 +13995,11 @@ function SearchTriggerPreview({
         disabled={copyingId !== null}
         onClick={() => void doCopy(s)}
         className={`lux-btn flex items-center gap-1.5 rounded-full font-bold ${
-          big ? "px-4 py-2 text-sm" : "px-3 py-1.5 text-[13px]"
+          /* The grown preview's copy action is a full-width bar
+             (like the reply card's copy CTA): a short reply left
+             the panel's left half empty, so the button now fills
+             the row instead of sitting under the text. */
+          big ? "w-full justify-center px-4 py-2.5 text-sm" : "px-3 py-1.5 text-[13px]"
         } ${
           copied
             ? "copy-success bg-[var(--success-soft)] text-[var(--success)]"

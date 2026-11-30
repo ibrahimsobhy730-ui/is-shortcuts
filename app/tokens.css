@@ -1458,8 +1458,9 @@ button[aria-pressed="true"]:has(> svg.lucide-star) {
   border-radius: 22px;
   box-shadow: var(--shadow-2);
   padding: 10px 14px 10px 10px;
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
+  /* No backdrop blur here — the lightness allow-list (2026-11-30):
+     blur only on the top bar, the verse deck and the grown
+     preview. Eleven blurred folder rows would break it. */
   transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -5586,34 +5587,9 @@ summary:focus-visible {
     var(--shadow-3),
     inset 0 1px 0 oklch(1 0 0 / 0.14);
 }
-/* The glow lives in its own clipped layer so the deck itself
-   keeps overflow visible — the search preview dropdown must
-   escape the card downward, as before. */
-.cmd-deck-glow {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.cmd-deck-glow::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(480px 190px at 18% -30px, rgb(59 130 246 / 0.32), transparent 70%),
-    radial-gradient(420px 170px at 88% -20px, rgb(56 189 248 / 0.24), transparent 70%);
-  animation: neb-hero-glow 11s ease-in-out infinite alternate;
-}
-.cmd-deck-glow::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(115deg, transparent 38%, oklch(1 0 0 / 0.10) 50%, transparent 62%);
-  background-size: 260% 100%;
-  background-position: 130% 0;
-  animation: neb-hero-sheen 9s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
-}
+/* The glow layer is GONE (owner order 2026-11-30 — no glow):
+   the deck keeps overflow visible so the search preview
+   dropdown escapes the card downward, as before. */
 .cmd-deck-hero,
 .cmd-deck-strip,
 .cmd-deck-search,
@@ -5671,7 +5647,12 @@ summary:focus-visible {
   min-height: 52px;
 }
 .cmd-deck-strip-verse {
-  flex: 1;
+  /* Size to content, not flex-1: the verse + counters read as
+     ONE cluster at the row's start, and the «إظهار البانر»
+     button is pushed to the far end — no dead air between
+     them (owner: the strip read as empty, 2026-11-30). */
+  flex: none;
+  max-width: 62%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5726,6 +5707,7 @@ summary:focus-visible {
 .cmd-deck-strip > button {
   border-color: var(--deck-border);
   color: var(--deck-dim);
+  margin-inline-start: auto;
 }
 .cmd-deck-strip > button:hover {
   color: var(--deck-text);
@@ -5761,7 +5743,6 @@ summary:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cmd-deck-glow::before, .cmd-deck-glow::after { animation: none; }
   .reply-card { transition: none; }
   .reply-card:hover { transform: none; }
 }
@@ -7646,28 +7627,21 @@ body * { letter-spacing: 0; }
   box-shadow: var(--shadow-3), 0 28px 64px -26px color-mix(in srgb, var(--accent) 38%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.45);
   backdrop-filter: blur(18px) saturate(1.45);
-  padding: 28px 28px 24px; margin-top: 24px;
+  /* Tightened 2026-11-30 (owner: the deck read as a big empty
+     panel): less air inside, the search sits closer to the verse. */
+  padding: 20px 24px 16px; margin-top: 24px;
 }
-/* غسيل علوي أزرق ثابت (بلا حركة وبلا لمعة عابرة). */
-.cmd-deck-glow { display: block; }
-.cmd-deck-glow::before {
-  background:
-    radial-gradient(480px 190px at 18% -30px, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
-    radial-gradient(420px 170px at 88% -20px, color-mix(in srgb, var(--cyan) 11%, transparent), transparent 70%);
-  animation: none;
-}
-.cmd-deck-glow::after { display: none; }
 .cmd-deck-hero { padding: 0; text-align: center; position: relative; z-index: 1; }
 .cmd-deck-verse { font-size: 30px; color: var(--ink); position: relative; z-index: 1; }
 @media (max-width: 768px) { .cmd-deck-verse { font-size: 26px; } }
 .cmd-deck-divider {
   display: block; width: 120px; height: 2px; border-radius: 99px;
   background: linear-gradient(90deg, transparent, var(--accent) 25%, var(--cyan) 75%, transparent);
-  margin: 16px auto 0;
+  margin: 10px auto 0;
 }
 .cmd-deck-divider::before, .cmd-deck-divider::after { display: none; }
 .cmd-deck-divider > i { display: none; }
-.cmd-deck-counters { margin-top: 12px; font-size: 13px; color: var(--ink-secondary); position: relative; z-index: 1; }
+.cmd-deck-counters { margin-top: 8px; font-size: 13px; color: var(--ink-secondary); position: relative; z-index: 1; }
 .cmd-deck-counters b { color: var(--ink); }
 .cmd-deck .hero-hide-btn { background: var(--glass-bg); border-color: var(--glass-border); color: var(--dim); }
 .cmd-deck-strip { min-height: 52px; }
@@ -7679,7 +7653,7 @@ body * { letter-spacing: 0; }
 /* ---- Search bar: التدرّج الملكي ← السماوي هو الشريط نفسه.
    أزرق عميق، نص أبيض، ظل ملوّن ناعم — بلا حلقة متوهجة. ---- */
 .cmd-deck-search {
-  margin-top: 24px; background: var(--trig-pill-bg); border-radius: 20px;
+  margin-top: 16px; background: var(--trig-pill-bg); border-radius: 20px;
   padding: 0 4px; border: 1px solid rgb(255 255 255 / 0.22);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.22),
@@ -7706,7 +7680,12 @@ body * { letter-spacing: 0; }
 .search-trig-panel { border-radius: 20px; box-shadow: var(--shadow-3); }
 .search-trig-panel::after { display: none; }
 .search-trig-panel .trig-stage p { font-size: 12px; }
-.cmd-deck-bottom { margin-top: 20px; position: relative; z-index: 1; }
+/* Bottom row: chips on one side, the extension button on the
+   other — the two clusters read as organised instead of one
+   centred pile with air around it. At ≤640px the row centres
+   again (see the narrow block below) so a wrapped button
+   doesn't stick to the edge. */
+.cmd-deck-bottom { margin-top: 12px; position: relative; z-index: 1; justify-content: space-between; }
 .cmd-deck-bottom > div > span:first-child { color: var(--dim); }
 @media (max-width: 640px) {
   .legend-keycap { flex: 1 1 40%; min-width: 0; }
@@ -8168,13 +8147,14 @@ html[dir="rtl"] .legend-sheet { animation-name: legend-sheet-in-rtl; }
 /* ---- Motion: حركة واحدة؛ تقليل الحركة يلغي كل شيء ---- */
 @media (prefers-reduced-motion: reduce) {
   .legend-sheet, .legend-keycap, .legend-bigkey-face, .search-trig-expand,
-  .search-trig-expand-inner, .cmd-deck-search, .cmd-deck-glow::before { transition: none; animation: none; }
+  .search-trig-expand-inner, .cmd-deck-search { transition: none; animation: none; }
 }
 
 /* ---- Narrow widths: تكديس فاخر، بلا تنقّل سفلي وبلا فيض ---- */
 .bottom-nav { display: none !important; }
 @media (max-width: 640px) {
-  .cmd-deck { padding: 22px 18px 20px; border-radius: 22px; }
+  .cmd-deck { padding: 18px 16px 16px; border-radius: 22px; }
+  .cmd-deck-bottom { justify-content: center; }
   .legend-bigkey { flex: 1 1 40%; max-width: none; }
   .legend-sheet { width: 100vw; }
   .legend-guide-body { padding-inline-start: 4px; }
