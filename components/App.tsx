@@ -2338,6 +2338,12 @@ const EN: Record<string, string> = {
   "التبديل إلى الوضع النهاري": "Switch to light mode",
   "التبديل إلى الوضع الليلي": "Switch to dark mode",
   "تسجيل الخروج": "Sign out",
+  "حالة المكتبة": "Library status",
+  "آخر نسخة احتياطية": "Last backup",
+  "لسه ما نزلتش نسخة احتياطية": "No backup downloaded yet",
+  "رد": "replies",
+  "مجلد": "folders",
+  "اختصار": "shortcuts",
   "خروج": "Sign out",
   "تسجيل الخروج من الجهاز ده": "Sign out on this device",
   "التبديل إلى الإنجليزية": "Switch to English",
@@ -2476,6 +2482,10 @@ const EN: Record<string, string> = {
   "مينفعش تنقل مجلد جوه نفسه أو جوه مجلد تابع ليه": "A folder can't be moved inside itself or one of its subfolders",
   "اتلغى آخر نقل": "Last move undone",
   "اتعاد النقل": "Move redone",
+  "تراجع": "Undo",
+  "حذف المجلد": "Delete folder",
+  "المجلد بيتنقل لسلة المهملات بكل اللي جواه — وتقدر ترجعه منها": "The folder moves to the trash with everything inside — you can restore it from there",
+  "اسحب أي رد من المقبض وحطه على أي مجلد في الشريط أو القائمة — أو اسحب المجلد نفسه لترتيبه": "Drag any reply by its handle and drop it on any folder in the strip or the sidebar — or drag a folder itself to reorder it",
   "اسحب المجلد على مجلد تاني أو على مجموعة «المجلدات»": "Drag the folder onto another folder or the Folders group",
   // shortcuts: last-used bar, your shortcuts card, starter library
   "آخر اختصارات استخدمتها": "Your most recently used shortcuts",
@@ -2588,9 +2598,9 @@ function LangToggle({ className = "" }: { className?: string }) {
    an info note carries the info mark. role="status" lets screen
    readers announce it without moving focus. */
 export type ToastKind = "success" | "error" | "info";
-type ToastState = { text: string; kind: ToastKind } | null;
+type ToastState = { text: string; kind: ToastKind; action?: { label: string; run: () => void } } | null;
 
-function Toast({ toast }: { toast: ToastState }) {
+function Toast({ toast, onClose }: { toast: ToastState; onClose: () => void }) {
   if (!toast) return null;
   /* Success and info keep the navy pill; an error wears a
      danger-tinted pill (soft red ground, danger border and ink),
@@ -2618,6 +2628,18 @@ function Toast({ toast }: { toast: ToastState }) {
           />
         </span>
         {toast.text}
+        {toast.action && (
+          <button
+            type="button"
+            onClick={() => {
+              toast.action!.run();
+              onClose();
+            }}
+            className={`lux-btn shrink-0 rounded-full px-3 py-1 text-[13px] font-extrabold ${isError ? "bg-[var(--danger)] text-white" : "bg-white/15 text-white hover:bg-white/25"}`}
+          >
+            {toast.action.label}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -3821,7 +3843,7 @@ function Workspace({
      under its (now expanded) source main folder, so the move is
      SEEN, not just announced. Set by the setFolderSource
      mutation; cleared by its own timer. */
-  const [, setFlashFolderId] = useState<number | null>(null);
+  const [flashFolderId, setFlashFolderId] = useState<number | null>(null);
   const flashTimer = useRef<number | undefined>(undefined);
   const flashFolder = (id: number) => {
     window.clearTimeout(flashTimer.current);
@@ -4177,8 +4199,8 @@ function Workspace({
   /* #2 — stable identity: copy/move handlers below are passed to
      memoized cards, so showToast must not be a fresh closure on
      every render (it only ever touches a stable setter + ref). */
-  const showToast = useCallback((msg: string, kind: ToastKind = "success") => {
-    setToast({ text: msg, kind });
+  const showToast = useCallback((msg: string, kind: ToastKind = "success", action?: { label: string; run: () => void }) => {
+    setToast({ text: msg, kind, action });
     window.clearTimeout(toastTimer.current);
     /* A toast lives long enough to actually be read: the short
        confirmations keep their quick 2.2s, and a longer message
@@ -4383,8 +4405,13 @@ function Workspace({
   const trashQuery = useQuery({
     queryKey: ["trash", token],
     queryFn: () => api.listTrash({ token }),
-    enabled: view === "trash",
+    /* Live on every logged-in screen — the sidebar trash badge
+       must show the real count, not 0. */
+    enabled: token.length > 0,
   });
+  /* Live trash total (folders + replies) for the sidebar badge. */
+  const trashCount =
+    (trashQuery.data?.folders.length ?? 0) + (trashQuery.data?.shortcuts.length ?? 0);
   const invalidateTrash = () =>
     void queryClient.invalidateQueries({ queryKey: ["trash", token] });
   const restoreShortcutMut = useMutation({
@@ -5042,14 +5069,14 @@ function Workspace({
     [applyTreeMut.mutate, takeSnapshot],
   );
 
-  const doUndo = () => {
+  const doUndo = useCallback(() => {
     const prev = undoStack.current.pop();
     if (!prev) return;
     redoStack.current.push(takeSnapshot());
     setHistTick((t) => t + 1);
     applyTreeMut.mutate(prev);
     showToast(t("اتلغى آخر نقل"));
-  };
+  }, [takeSnapshot, applyTreeMut.mutate, showToast, t]);
   const doRedo = () => {
     const next = redoStack.current.pop();
     if (!next) return;
@@ -5090,7 +5117,7 @@ function Workspace({
         f.sortOrder = i;
       });
     applySnapshot(snap);
-    showToast(t("اتنقل المجلد واتحفظ مكانه"));
+    showToast(t("اتنقل المجلد واتحفظ مكانه"), "success", { label: t("تراجع"), run: doUndo });
   };
 
   const moveShortcutsTo = useCallback(
@@ -5134,9 +5161,11 @@ function Workspace({
       moving.length > 1
         ? lang === "en" ? `${moving.length} replies moved and saved` : `اتنقل ${moving.length} رد واتحفظ مكانهم`
         : lang === "en" ? "Reply moved and saved" : "اتنقل الرد واتحفظ مكانه",
+      "success",
+      { label: t("تراجع"), run: doUndo },
     );
     },
-    [applySnapshot, folderNameOf, lang, showToast, takeSnapshot],
+    [applySnapshot, doUndo, folderNameOf, lang, showToast, t, takeSnapshot],
   );
 
   const sortFolderContents = (fid: number | null, mode: "name" | "date") => {
@@ -5293,6 +5322,10 @@ function Workspace({
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [creatingIn, setCreatingIn] = useState<{ parent: number | null } | null>(null);
+  /* One stable "create a folder" opener for every picker/menu that
+     offers it (editor, card move menu, details panel, bulk bar) —
+     stable so the memo'd cards never re-render because of it. */
+  const openCreateFolder = useCallback(() => setCreatingIn({ parent: null }), []);
   const [folderCreateError, setFolderCreateError] = useState<string | null>(null);
   const [moveIntoId, setMoveIntoId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -5365,6 +5398,39 @@ function Workspace({
     return folderIconOf(p);
   };
 
+  /* A folder as a tree node (restored from v91 — LEGENDARY had cut
+     the whole folder tree out of the sidebar, leaving the drag &
+     drop machinery with nothing to drop onto). Each folder carries
+     the glyph of its own subject, so the tree can be read by icon
+     alone; the parent's glyph is passed down as `avoid`: a
+     subfolder's automatic icon never repeats its parent's shape.
+     Only a source's MAIN folder wears the brand mark (sourceName);
+     a sourced subfolder keeps its own subject glyph. Source main
+     folders never nest inside the library tree — they live under
+     the «المصادر» group, so a main folder dragged inside another
+     folder still shows in exactly one place: its source's home. */
+  const folderNode = (f: FolderRowT, depth: number, parentIcon?: LucideIcon): TNode => {
+    const myIcon = folderIconOf(f, parentIcon);
+    return {
+      key: `f:${f.id}`,
+      kind: "folder",
+      label: f.name,
+      icon: myIcon,
+      tip: `مجلد «${f.name}» — دوس على الاسم لعرض محتوياته في الصفحة، والسهم للفتح والطي في الشجرة، واسحب من المقبض للنقل`,
+      depth,
+      count: descendantCount(f.id),
+      active: section === "home" && category === f.name,
+      pinned: f.pinned,
+      sourceName: f.isSourceMain ? f.source || undefined : undefined,
+      flash: flashFolderId === f.id,
+      folderId: f.id,
+      parentFolderId: f.parentId,
+      children: (childFolders.get(f.id) ?? [])
+        .filter((c) => !c.isSourceMain)
+        .map((c) => folderNode(c, depth + 1, myIcon)),
+    };
+  };
+
   const pageNode = (
     key: string,
     label: string,
@@ -5388,18 +5454,120 @@ function Workspace({
      tools holds every tool in one flat list; account stays as
      it was. Favorites / most-used / recent are views inside
      Home now, not separate destinations. */
-  /* LEGENDARY: the folder tree is gone — folders live in the home
-     strip. The sidebar is nav only: الرئيسية، الاختصارات، الأدوات
-     (extension showcase), الحساب — plus سلة المهملات and إضافة جماعية
-     as quiet rows, because those two destinations have no other entry
-     point anywhere in the product. */
+  /* BLUE DEVELOPED (2026-11-30): the folder tree is BACK in the
+     sidebar (restored from v91) — the folders + drag-and-drop
+     mechanism is a first-class hero, and it needs the tree to live
+     in: folders as droppable rows with grips, counts and context
+     menus, the trash visible inside the library, sources as their
+     own group. The home strip stays as the second, glanceable
+     view of the same folders. */
+  /* «المصادر» — the sources' own home in the sidebar (restored
+     from v91): a crafted section wearing its own emblem
+     (SourcesGlyph) instead of a generic glyph — one row per
+     source, wearing its real brand mark. A source whose main
+     folder exists shows that folder right here (expandable, with
+     everything moved under it), and clicking it opens the folder.
+     A source never assigned yet shows as a quiet placeholder —
+     its main folder is created the moment the source is put on
+     any folder, and the row becomes the real folder then. */
+  const sourcesNode: TNode = {
+    key: "g:sources",
+    kind: "group",
+    label: "المصادر",
+    icon: I.link,
+    glyph: "sources",
+    tip: lang === "en" ? "Sources — every source's main folder lives here, under your library; assigning a source to a folder moves it under its main folder at once" : "المصادر — المجلد الرئيسي لكل مصدر عايش هنا تحت مكتبتك؛ وحط مصدر على أي مجلد بينقله تحت مجلده الرئيسي على طول",
+    depth: 0,
+    count: folders.filter((f) => f.isSourceMain).length,
+    children: REPLY_SOURCES.map((source) => {
+      const main = folders.find((f) => f.isSourceMain && f.source === source);
+      if (main) return folderNode(main, 1);
+      const node = pageNode(
+        `src:${source}`,
+        source,
+        I.link,
+        lang === "en"
+          ? `The ${source} main folder is created here the moment you put this source on any folder`
+          : `المجلد الرئيسي لـ ${source} بيتكون هنا أول ما تحط المصدر ده على أي مجلد`,
+        false,
+        null,
+        () =>
+          showToast(
+            lang === "en"
+              ? `No ${source} main folder yet — put the ${source} source on any folder and it will be created here at once`
+              : `لسه مفيش مجلد رئيسي لـ ${source} — حط مصدر ${source} على أي مجلد وهيتكون هنا على طول`,
+          ),
+        1,
+      );
+      node.sourceName = source;
+      return node;
+    }),
+  };
+
+  /* The tree's shape (v91, restored — LEGENDARY had cut it to six
+     bare nav rows, which left the folders + drag-and-drop
+     machinery with no tree to live in): «الرئيسية» and
+     «الاختصارات» are top-level stops of their own; «المكتبة»
+     holds the smart folders, the top-level folders and the trash;
+     «المصادر» sits directly under the library block as its own
+     group (v81: folding the library can never hide it); tools
+     holds the bulk add and the extension; account holds the
+     account page. No privacy row (removed by standing rule) and
+     no AutoHotkey/Windows row (removed by standing rule). */
   const buildTree = (): TNode[] => [
     pageNode("p:home", "الرئيسية", I.home, "الرئيسية — كل ردودك مرتبة في مجلداتها، والمفضلة والمستخدمة مؤخراً والأكثر استخداماً من أزرار العرض فوق القائمة", section === "home" && view === "default" && category === "الكل" && !search.trim() && smartId === null, shortcuts.length, goHome, 0),
     pageNode("p:shortcuts", "الاختصارات", I.shortcut, "الاختصارات — كل كلمات الاختصار بتاعتك في مكان واحد، مرتبة بالمجلد، مع الردود اللي لسه ملهاش اختصار", section === "home" && view === "shortcuts", shortcuts.filter((s) => s.trigger).length, goShortcuts, 0),
-    pageNode("p:trash", lang === "en" ? " Trash" : "سلة المهملات", I.trash, lang === "en" ? "Trash — deleted replies and folders stay restorable here until you delete them forever" : "سلة المهملات — الردود والمجلدات المحذوفة بتفضل قابلة للاستعادة من هنا لحد ما تحذفها نهائياً", section === "home" && view === "trash", null, goTrash, 0),
-    pageNode("p:bulk", "إضافة جماعية", I.upload, "إضافة مجموعة ردود مرة واحدة باللصق", false, null, () => setBulkOpen(true), 0),
-    pageNode("p:extension", "الأدوات", I.puzzle, "تحميل الاكستنشن — فيديو الشرح وخطوات التثبيت والتحميل", section === "extension", null, () => goSection("extension"), 0),
-    pageNode("p:account", "حسابي", I.user, "حسابي — الاسم وكلمة المرور والجلسات", section === "account", null, () => goSection("account"), 0),
+    {
+      key: "g:library",
+      kind: "group",
+      label: "المكتبة",
+      icon: I.layers,
+      tip: "المكتبة — كل مجلداتك وردودك، اسحب أي عنصر عشان تنقله أو ترتبه",
+      depth: 0,
+      count: folders.length,
+      children: [
+        ...smartFolders.map((sf) =>
+          pageNode(
+            `sf:${sf.id}`,
+            sf.name,
+            FOLDER_ICON_OPTIONS.find((o) => o.key === sf.icon)?.icon ?? I.wand,
+            lang === "en" ? `Smart folder — shows live replies matching: ${smartRuleSummary(sf)}` : `مجلد ذكي — بيعرض الردود اللي بتطابق شروطه دلوقتي: ${smartRuleSummary(sf)}`,
+            section === "home" && smartId === sf.id,
+            null,
+            () => goSmart(sf),
+          ),
+        ),
+        pageNode("p:new-smart", lang === "en" ? "New smart folder" : "مجلد ذكي جديد", I.sparkles, lang === "en" ? "Create a smart folder — a live view over your replies by tags, folder, pinning or usage, without copying anything" : "إنشاء مجلد ذكي — عرض حي فوق ردودك بالوسوم أو المجلد أو التثبيت أو الاستخدام، من غير نسخ أي رد", false, null, () => setSmartEditor({ open: true, item: null })),
+        ...(childFolders.get(null) ?? [])
+          .filter((f) => !f.isSourceMain)
+          .map((f) => folderNode(f, 1)),
+        pageNode("p:trash", lang === "en" ? " Trash" : "سلة المهملات", I.trash, lang === "en" ? "Trash — deleted replies and folders stay restorable here until you delete them forever" : "سلة المهملات — الردود والمجلدات المحذوفة بتفضل قابلة للاستعادة من هنا لحد ما تحذفها نهائياً", section === "home" && view === "trash", trashCount, goTrash),
+      ],
+    },
+    sourcesNode,
+    {
+      key: "g:tools",
+      kind: "group",
+      label: "الأدوات",
+      icon: I.wrench,
+      tip: "الأدوات — الإضافة الجماعية وتحميل الاكستنشن",
+      depth: 0,
+      children: [
+        pageNode("p:bulk", "إضافة جماعية", I.upload, "إضافة مجموعة ردود مرة واحدة باللصق", false, null, () => setBulkOpen(true)),
+        pageNode("p:extension", "الأدوات", I.puzzle, "تحميل الاكستنشن — فيديو الشرح وخطوات التثبيت والتحميل", section === "extension", null, () => goSection("extension")),
+      ],
+    },
+    {
+      key: "g:account",
+      kind: "group",
+      label: "الحساب",
+      icon: I.user,
+      tip: "الحساب — ملفك وجلساتك",
+      depth: 0,
+      children: [
+        pageNode("p:account", "حسابي", I.user, "حسابي — الاسم وكلمة المرور والجلسات", section === "account", null, () => goSection("account")),
+      ],
+    },
   ];
 
   const isNodeOpen = (key: string, kind: TNode["kind"]): boolean =>
@@ -5672,6 +5840,23 @@ function Workspace({
     const nodeColorStyle = !node.active ? folderColorStyle(nodeFolder ?? {}) : undefined;
 
     const onDragOverRow = (e: React.DragEvent) => {
+      /* A dragged reply card: folder rows (and only they) light up
+         as a whole — dropping a reply "before/after" a folder
+         means nothing, only inside it. */
+      if (cardDragRef.current) {
+        if (node.kind !== "folder" || node.folderId === undefined) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (dropTarget?.key !== node.key || dropTarget.pos !== "inside")
+          setDropTarget({ key: node.key, pos: "inside" });
+        if (hasChildren && !open) {
+          window.clearTimeout(autoOpenTimer.current);
+          autoOpenTimer.current = window.setTimeout(() => {
+            setTreeOpen((p) => ({ ...p, [node.key]: true }));
+          }, 650);
+        }
+        return;
+      }
       if (!dragRef.current) return;
       if (dragRef.current.kind === "folder" && node.kind === "page") return;
       e.preventDefault();
@@ -5757,6 +5942,19 @@ function Workspace({
           }}
           onDrop={(e) => {
             e.preventDefault();
+            if (cardDragRef.current) {
+              if (node.kind === "folder" && node.folderId !== undefined) {
+                const ids = cardDragRef.current;
+                moveShortcutsTo(ids, node.folderId, null);
+                if (ids.length > 1) setSelectedIds(new Set());
+              }
+              cardDragRef.current = null;
+              setCardDragId(null);
+              setCardDropFolder(null);
+              setDropTarget(null);
+              clearDrag();
+              return;
+            }
             executeDrop(node, dropTarget?.key === node.key ? dropTarget.pos : "inside");
             clearDrag();
           }}
@@ -6254,6 +6452,7 @@ function Workspace({
               }}
               variant="bar"
               subject="الردود المحددة"
+              onCreateFolder={() => setCreatingIn({ parent: null })}
             />
             <button
               type="button"
@@ -6309,6 +6508,23 @@ function Workspace({
             </span>
             <span className="text-sm font-bold">{t("تسجيل الخروج")}</span>
           </button>
+          {/* حالة المكتبة: ملء الفراغ تحت تسجيل الخروج بأرقام
+              حقيقية من البيانات نفسها (رد/مجلد/اختصار + آخر
+              نسخة احتياطية) — ليست قسم إحصائيات. */}
+          <div className="legend-lib-status" aria-label={t("حالة المكتبة")}>
+            <p className="legend-lib-status-title">{t("حالة المكتبة")}</p>
+            <div className="legend-lib-status-nums">
+              <div><b>{shortcuts.length}</b><span>{t("رد")}</span></div>
+              <div><b>{folderCount}</b><span>{t("مجلد")}</span></div>
+              <div><b>{withTriggerCountHome}</b><span>{t("اختصار")}</span></div>
+            </div>
+            <p className="legend-lib-status-backup">
+              <span className={`dot${lastBackup ? "" : " off"}`} aria-hidden="true" />
+              {lastBackup
+                ? t("آخر نسخة احتياطية") + ": " + new Date(lastBackup).toLocaleDateString("ar-EG", { day: "numeric", month: "short" })
+                : t("لسه ما نزلتش نسخة احتياطية")}
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -6387,6 +6603,9 @@ function Workspace({
      landed pulses once (landedFolder) so the eye finds its new home. */
   const [secArm, setSecArm] = useState<number | null>(null);
   const [secDragId, setSecDragId] = useState<number | null>(null);
+  /* Two-step arm for the visible "delete folder" button in the
+     folder-view header — first tap arms, second tap deletes. */
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState(false);
   const [secDrop, setSecDrop] = useState<{ id: number; pos: "before" | "after" | "inside" } | null>(null);
   const [subArm, setSubArm] = useState<number | null>(null);
   const [subDrop, setSubDrop] = useState<{ id: number; pos: "before" | "after" | "inside" } | null>(null);
@@ -6532,6 +6751,7 @@ function Workspace({
         onPreview={cardOnPreview}
         onMove={cardOnMove}
         onSaveTrigger={cardOnSaveTrigger}
+        onCreateFolder={openCreateFolder}
         takenTriggers={takenTriggersById.get(s.id) ?? []}
         folders={folders}
         folderCounts={folderReplyCounts}
@@ -7427,6 +7647,7 @@ function Workspace({
                 onClick={() => setCategory(c)}
                 draggable={folderId !== null && stripArm === folderId}
                 data-dragging={dragging}
+                data-drop-inside={cardDropFolder === c && !!cardDragRef.current}
                 onDragStart={(e) => {
                   if (folderId === null || stripArm !== folderId) {
                     e.preventDefault();
@@ -7446,6 +7667,15 @@ function Workspace({
                   clearDrag();
                 }}
                 onDragOver={(e) => {
+                  /* A dragged reply card lands on the whole tab (no
+                     before/after — the tab IS the folder). */
+                  if (cardDragRef.current) {
+                    if (folderId === null) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (cardDropFolder !== c) setCardDropFolder(c);
+                    return;
+                  }
                   const drag = dragRef.current;
                   if (!drag || drag.kind !== "folder" || folderId === null) return;
                   if (drag.id === folderId) {
@@ -7464,8 +7694,20 @@ function Workspace({
                 }}
                 onDragLeave={() => {
                   if (stripDrop?.id === folderId) setStripDrop(null);
+                  if (cardDropFolder === c) setCardDropFolder(null);
                 }}
                 onDrop={(e) => {
+                  if (cardDragRef.current) {
+                    if (folderId === null) return;
+                    e.preventDefault();
+                    const ids = cardDragRef.current;
+                    moveShortcutsTo(ids, folderId, null);
+                    if (ids.length > 1) setSelectedIds(new Set());
+                    cardDragRef.current = null;
+                    setCardDragId(null);
+                    setCardDropFolder(null);
+                    return;
+                  }
                   const drag = dragRef.current;
                   if (!drag || drag.kind !== "folder" || folderId === null) return;
                   e.preventDefault();
@@ -7978,6 +8220,24 @@ function Workspace({
                 <Icon d={I.edit} size={16} />
                 {lang === "en" ? "Folder settings" : "إعدادات المجلد"}
               </button>
+              <button
+                type="button"
+                aria-label={confirmDeleteFolder ? (lang === "en" ? `Confirm deleting folder ${activeFolder.name}` : `تأكيد حذف مجلد ${activeFolder.name}`) : (lang === "en" ? `Delete folder ${activeFolder.name}` : `حذف مجلد ${activeFolder.name}`)}
+                data-tip={confirmDeleteFolder ? (lang === "en" ? "Tap again to confirm the delete" : "دوس تاني لتأكيد الحذف") : t("المجلد بيتنقل لسلة المهملات بكل اللي جواه — وتقدر ترجعه منها")}
+                onClick={() => {
+                  if (confirmDeleteFolder) {
+                    setConfirmDeleteFolder(false);
+                    deleteFolderMut.mutate(activeFolder.id);
+                  } else {
+                    setConfirmDeleteFolder(true);
+                    window.setTimeout(() => setConfirmDeleteFolder(false), 3000);
+                  }
+                }}
+                className={`lux-btn flex items-center gap-1.5 rounded-[var(--radius)] px-3.5 py-2 text-sm font-bold ${confirmDeleteFolder ? "bg-[var(--danger)] text-white" : "bg-[var(--danger-soft)] text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white"}`}
+              >
+                <Icon d={I.trash} size={16} />
+                {confirmDeleteFolder ? (lang === "en" ? "Sure?" : "متأكد؟") : (lang === "en" ? "Delete folder" : "حذف المجلد")}
+              </button>
               <FolderSourceControl
                 variant="chip"
                 value={activeFolder.source}
@@ -8462,6 +8722,12 @@ function Workspace({
                     {t("اسحب المجلد عشان ترتّبه أو تدخّله جوه مجلد تاني")}
                   </span>
                 )}
+                {!search.trim() && !groupedView && (
+                  <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--faint)]">
+                    <span className="flex shrink-0"><Icon d={GripVertical} size={13} /></span>
+                    {t("اسحب أي رد من المقبض وحطه على أي مجلد في الشريط أو القائمة — أو اسحب المجلد نفسه لترتيبه")}
+                  </span>
+                )}
               </p>
               {groupedView ? (
                 <div className="flex flex-col gap-10">
@@ -8936,6 +9202,7 @@ function Workspace({
             setEditor({ open: false, item: null });
             showToast("اتحفظ الاختصار");
           }}
+          onCreateFolder={openCreateFolder}
         />
       )}
       {tourOpen && (
@@ -9085,6 +9352,7 @@ function Workspace({
           onBulk={(op, tag) => bulkMut.mutate({ ids: [...selectedIds], op, ...(tag ? { tag } : {}) })}
           onExport={exportSelected}
           onClear={() => setSelectedIds(new Set())}
+          onCreateFolder={() => setCreatingIn({ parent: null })}
         />
       )}
       {smartEditor.open && (
@@ -9116,6 +9384,7 @@ function Workspace({
             setDetailItem(null);
           }}
           onMove={(folderId) => moveShortcutsTo([detailFresh.id], folderId, null)}
+          onCreateFolder={openCreateFolder}
           onSaveTrigger={async (s, trigger) => {
             await updateTriggerMut.mutateAsync({ s, trigger });
           }}
@@ -9432,7 +9701,7 @@ function Workspace({
           <Icon d={I.arrowUp} size={19} />
         </button>
       )}
-      <Toast toast={toast} />
+      <Toast toast={toast} onClose={() => setToast(null)} />
       {newBuild.show && (
         <div dir="rtl" className="fixed inset-x-0 bottom-20 z-[var(--z-toast)] flex justify-center px-4" role="status">
           <div className="toast-card animate-pop elev-pop flex max-w-full items-center gap-3 rounded-[var(--radius)] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-[var(--navy-ink)]">
@@ -9761,6 +10030,7 @@ function BulkActionBar({
   onBulk,
   onExport,
   onClear,
+  onCreateFolder,
 }: {
   count: number;
   folders: FolderRowT[];
@@ -9770,6 +10040,7 @@ function BulkActionBar({
   onBulk: (op: "pin" | "unpin" | "favorite" | "unfavorite" | "trash" | "addTag", tag?: string) => void;
   onExport: () => void;
   onClear: () => void;
+  onCreateFolder?: () => void;
 }) {
   const { lang } = useLang();
   const [tagOpen, setTagOpen] = useState(false);
@@ -9793,6 +10064,7 @@ function BulkActionBar({
           onMove={onMove}
           variant="bar"
           subject={lang === "en" ? "the selected replies" : "الردود المحددة"}
+          onCreateFolder={onCreateFolder}
         />
         <button type="button" aria-label={lang === "en" ? "Pin all selected" : "تثبيت كل المحدد"} data-tip={lang === "en" ? "Pin the whole selection" : "تثبيت التحديد كله في الأعلى"} disabled={busy} onClick={() => onBulk("pin")} className={btn}>
           <Icon d={I.pin} size={15} />
@@ -11922,6 +12194,7 @@ export const ShortcutCard = memo(function ShortcutCard({
   onPreview,
   onMove,
   onSaveTrigger,
+  onCreateFolder,
   takenTriggers = [],
   folders,
   folderCounts,
@@ -11957,6 +12230,10 @@ export const ShortcutCard = memo(function ShortcutCard({
   onPreview: (s: Shortcut) => void;
   onMove?: (s: Shortcut, folderId: number | null) => void;
   onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
+  /* Opens the create-folder modal from any move menu — one stable
+     callback (perf #2: a fresh closure per card would break the
+     card memo). */
+  onCreateFolder?: () => void;
   /* The user's OTHER triggers (not this card's own) — the
      client-side duplicate check inside the trigger pill. */
   takenTriggers?: string[];
@@ -12182,8 +12459,13 @@ export const ShortcutCard = memo(function ShortcutCard({
         /* Drag starts at the grip only: a press on the trigger
            pill, a button or the title must never start a native
            drag — a drag swallows the click that follows it, so
-           the first tap on the pill sometimes "did nothing". */
-        if (!(e.target as HTMLElement).closest(".tree-grip")) {
+           the first tap on the pill sometimes "did nothing".
+           The proof is the ARM (set by the grip's mousedown):
+           a native dragstart always targets the draggable card
+           itself, never the grip, so testing e.target for the
+           grip can never pass — that is why card dragging never
+           started at all. */
+        if (!dragArmedCard) {
           e.preventDefault();
           return;
         }
@@ -12290,6 +12572,7 @@ export const ShortcutCard = memo(function ShortcutCard({
                 subject={item.title}
                 triggerClassName="p-2.5 shrink-0 card-hover-action"
                 iconPx={16}
+                onCreateFolder={onCreateFolder}
               />
             )}
           </div>
@@ -12848,6 +13131,10 @@ function FolderListPanel({
   onPick,
   excludeIds,
   withSearch = true,
+  /* One-tap folder creation from any picker that shows this panel
+     (editor, card move menu, details panel, bulk bar): opens the
+     create-folder modal; the new folder appears in the list live. */
+  onCreateFolder,
 }: {
   folders: FolderRowT[];
   counts?: Map<number, number>;
@@ -12855,6 +13142,7 @@ function FolderListPanel({
   onPick: (folderId: number | null) => void;
   excludeIds?: Set<number>;
   withSearch?: boolean;
+  onCreateFolder?: () => void;
 }) {
   const [query, setQuery] = useState("");
   return (
@@ -12890,6 +13178,24 @@ function FolderListPanel({
           rowRole="option"
         />
       </div>
+      {onCreateFolder && (
+        <button
+          type="button"
+          aria-label="إنشاء مجلد جديد"
+          onClick={onCreateFolder}
+          className="folder-row lux-btn flex w-full items-center gap-2.5 border-t border-[var(--border)] px-3 py-2.5 text-start font-bold text-[var(--accent-strong)] hover:bg-[var(--surface-hover)]"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent-strong)]">
+            <Icon d={FolderPlus} size={16} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px]">مجلد جديد</span>
+            <span className="block truncate text-xs font-medium text-[var(--faint)]">
+              اسم وأيقونة — وتختاره على طول
+            </span>
+          </span>
+        </button>
+      )}
     </div>
   );
 }
@@ -12990,6 +13296,7 @@ export function MoveToFolderButton({
   subject,
   triggerClassName,
   iconPx = 18,
+  onCreateFolder,
 }: {
   folders: FolderRowT[];
   counts?: Map<number, number>;
@@ -13001,6 +13308,7 @@ export function MoveToFolderButton({
      comfortable cards use p-2/18px, the compact row p-2.5/16px. */
   triggerClassName?: string;
   iconPx?: number;
+  onCreateFolder?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -13107,6 +13415,7 @@ export function MoveToFolderButton({
             counts={counts}
             value={currentFolderId}
             onPick={pick}
+            onCreateFolder={onCreateFolder}
           />
         </FloatingFolderPanel>
       )}
@@ -13125,11 +13434,13 @@ export function FolderPicker({
   counts,
   value,
   onChange,
+  onCreateFolder,
 }: {
   folders: FolderRowT[];
   counts: Map<number, number>;
   value: number | null;
   onChange: (folderId: number | null) => void;
+  onCreateFolder?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -13182,6 +13493,7 @@ export function FolderPicker({
             counts={counts}
             value={value}
             onPick={pick}
+            onCreateFolder={onCreateFolder}
           />
         </FloatingFolderPanel>
       )}

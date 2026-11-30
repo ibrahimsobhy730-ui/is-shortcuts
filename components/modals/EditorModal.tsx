@@ -61,6 +61,7 @@ export function EditorModal({
   initialTitle,
   onClose,
   onSaved,
+  onCreateFolder,
 }: {
   token: string;
   userId: number;
@@ -77,6 +78,9 @@ export function EditorModal({
   initialTitle?: string;
   onClose: () => void;
   onSaved: () => void;
+  /* Opens the create-folder modal from the folder picker — the new
+     folder appears in the picker list live. */
+  onCreateFolder?: () => void;
 }) {
   const queryClient = useQueryClient();
   // Autosave: an unfinished NEW shortcut is kept as a draft on this
@@ -985,6 +989,7 @@ export function EditorModal({
                   counts={folderCounts}
                   value={folderId}
                   onChange={setFolderId}
+                  onCreateFolder={onCreateFolder}
                 />
                 <span className="mt-1 block text-xs text-[var(--dim)]">
                   الرد هيظهر جوه المجلد ده في مكتبتك — اختار مكانه المناسب من كل مجلداتك.
