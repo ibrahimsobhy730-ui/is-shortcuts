@@ -6692,6 +6692,10 @@ function Workspace({
       moveShortcutsTo([s.id], folderId, null),
     [moveShortcutsTo],
   );
+  const cardOnToggleSelect = useCallback(
+    (s: Shortcut) => toggleSelect(s.id),
+    [],
+  );
   const cardOnSaveTrigger = useCallback(
     async (s: Shortcut, trigger: string) => {
       await updateTriggerMut.mutateAsync({ s, trigger });
@@ -6767,6 +6771,7 @@ function Workspace({
         onDelete={cardOnDelete}
         onPreview={cardOnPreview}
         onMove={cardOnMove}
+        onToggleSelect={cardOnToggleSelect}
         onSaveTrigger={cardOnSaveTrigger}
         onCreateFolder={openCreateFolder}
         takenTriggers={takenTriggersById.get(s.id) ?? []}
@@ -7103,8 +7108,11 @@ function Workspace({
             data-tip-pos="below"
             data-tip-align="end"
             onClick={() => {
-              setSection("home");
-              window.scrollTo({ top: 0 });
+              /* The logo IS home: the full goHome reset (view /
+                 category / search / smart folder), not just the
+                 section — from trash or a folder view, setting the
+                 section alone left you exactly where you were. */
+              goHome();
             }}
             className="lux-btn shrink-0 rounded-[10px]"
           >
@@ -7332,7 +7340,7 @@ function Workspace({
               className="lux-btn flex max-w-[45vw] items-center gap-2 rounded-full py-1.5 pe-3 ps-1.5 hover:bg-[var(--surface-alt)]"
             >
               <AvatarFace user={user} displayName={displayName} size={32} />
-              <span className="hidden min-w-0 text-start leading-tight min-[480px]:block">
+              <span className="hidden min-w-0 text-start leading-tight lg:block">
                 <span className="block truncate text-sm font-semibold">{displayName}</span>
                 <span dir="ltr" className="block truncate text-left font-mono text-[11px] text-[var(--faint)]">
                   {loginIdLabel(user)}
@@ -12339,6 +12347,7 @@ export const ShortcutCard = memo(function ShortcutCard({
   onDelete,
   onPreview,
   onMove,
+  onToggleSelect,
   onSaveTrigger,
   onCreateFolder,
   takenTriggers = [],
@@ -12375,6 +12384,11 @@ export const ShortcutCard = memo(function ShortcutCard({
   onDelete: (s: Shortcut) => void;
   onPreview: (s: Shortcut) => void;
   onMove?: (s: Shortcut, folderId: number | null) => void;
+  /* Bulk select: the ONLY desktop/touch entry that ticks a reply
+     for the bulk dock. (The tree context-menu item and the tree
+     checkbox that used to do this can never fire: shortcut nodes
+     are never built, so toggleSelect was unreachable.) */
+  onToggleSelect?: (s: Shortcut) => void;
   onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
   /* Opens the create-folder modal from any move menu — one stable
      callback (perf #2: a fresh closure per card would break the
@@ -12682,6 +12696,23 @@ export const ShortcutCard = memo(function ShortcutCard({
             <TriggerIcon item={item} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggers} size="compact" />
             <button
               type="button"
+              aria-label={selected ? (lang === "en" ? `Unselect ${item.title} for bulk move` : `إلغاء تحديد «${item.title}»`) : lang === "en" ? `Select ${item.title} for bulk move` : `تحديد «${item.title}» للنقل الجماعي`}
+              aria-pressed={selected}
+              data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSelect?.(item);
+              }}
+              className={`lux-btn card-hover-action flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] border ${
+                selected
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "border-[var(--border-strong)] text-transparent"
+              }`}
+            >
+              <Icon d={I.check} size={13} />
+            </button>
+            <button
+              type="button"
               aria-label={item.pinned ? (lang === "en" ? `Unpin ${item.title}` : `إلغاء تثبيت ${item.title}`) : lang === "en" ? `Pin ${item.title}` : `تثبيت ${item.title}`}
               data-tip={item.pinned ? t("إلغاء التثبيت") : t("تثبيت في الأعلى")}
               aria-pressed={item.pinned}
@@ -12739,7 +12770,7 @@ export const ShortcutCard = memo(function ShortcutCard({
                     aria-label={lang === "en" ? `Details of reply ${item.title}` : `تفاصيل رد ${item.title}`}
                     data-tip={t("فتح تفاصيل الرد")}
                     onClick={() => onSelect?.(item)}
-                    className="lux-btn rounded-[4px] text-start hover:text-[var(--accent-strong)]"
+                    className="lux-btn line-clamp-2 rounded-[4px] text-start hover:text-[var(--accent-strong)]"
                   >
                     <HighlightText text={item.title} query={highlight} />
                   </button>
@@ -12765,6 +12796,23 @@ export const ShortcutCard = memo(function ShortcutCard({
             <div className="flex shrink-0 items-center gap-2">
               {/* Round 7 — the shortcut pill moves up here: the trigger is the card's identity, not meta text. */}
               <TriggerIcon item={item} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggers} size="full" />
+              <button
+                type="button"
+                aria-label={selected ? (lang === "en" ? `Unselect ${item.title} for bulk move` : `إلغاء تحديد «${item.title}»`) : lang === "en" ? `Select ${item.title} for bulk move` : `تحديد «${item.title}» للنقل الجماعي`}
+                aria-pressed={selected}
+                data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSelect?.(item);
+                }}
+                className={`lux-btn card-hover-action flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] border ${
+                  selected
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "border-[var(--border-strong)] text-transparent"
+                }`}
+              >
+                <Icon d={I.check} size={13} />
+              </button>
               <button
                 type="button"
                 aria-label={item.favorite ? (lang === "en" ? `Remove ${item.title} from favorites` : `إزالة ${item.title} من المفضلة`) : lang === "en" ? `Add ${item.title} to favorites` : `إضافة ${item.title} للمفضلة`} data-tip={item.favorite ? t("إزالة من المفضلة") : t("إضافة للمفضلة")}
@@ -13405,6 +13453,7 @@ function FloatingFolderPanel({
   return createPortal(
     <div
       ref={panelRef}
+      data-floating-panel
       className="z-[var(--z-menu)]"
       style={
         style ?? {

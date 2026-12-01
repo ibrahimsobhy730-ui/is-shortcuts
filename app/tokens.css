@@ -8065,7 +8065,9 @@ html[dir="rtl"] .legend-sheet { animation-name: legend-sheet-in-rtl; }
 /* ---- Extension showcase: الفيديو هو البطل؛ اللوح أزرق ---- */
 .legend-ext-video { border-radius: 28px; }
 .legend-ext-chip {
-  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%);
+  /* bottom 64px (was 16px): the chip floated on the native video
+     controls bar and covered the middle of the seek timeline. */
   display: flex; align-items: center; gap: 8px; white-space: nowrap;
   background: rgb(255 255 255 / 0.14); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgb(255 255 255 / 0.25); color: #fff; border-radius: 999px;

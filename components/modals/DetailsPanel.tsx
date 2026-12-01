@@ -114,9 +114,16 @@ export function DetailsPanel({
   /* Click-outside dismissal: pressing anywhere outside the panel
      closes it — the default close for a floating layer. Presses
      inside the panel (buttons, the move-to select) never close it,
-     and the press that opened it lands before it mounts. */
+     and the press that opened it lands before it mounts. The
+     move-to menu and the trigger editor float in a portal OUTSIDE
+     the panel's subtree, so a press inside one is still a press
+     inside the panel's work — without this guard, picking a folder
+     in the move menu closed the panel on pointerdown and the move
+     never happened. */
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("[data-floating-panel]")) return;
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) onClose();
     };
     document.addEventListener("pointerdown", onDown);
