@@ -1,6 +1,7 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "./ctx.ts";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import * as schema from "./schema.ts";
+import { sendPasswordResetCode } from "./email.ts";
 import { del as blobDel } from "@vercel/blob";
 import { blobReadWriteToken } from "./blob-token.ts";
 
@@ -583,6 +584,91 @@ async function requireUser(ctx: Ctx, token: string): Promise<UserRow> {
   const user = await getSessionUser(ctx, token);
   if (!user) throw new Error("انتهت الجلسة — سجّل دخولك من جديد");
   return user;
+}
+
+/* ---------- password-reset codes (2026-12-01) ---------- */
+const RESET_CODE_MS = 15 * 60 * 1000; /* a code lives 15 minutes */
+const RESET_CODE_MAX_ATTEMPTS = 5;
+const RESET_RESEND_COOLDOWN_MS = 60 * 1000; /* 60s between new codes */
+
+/* Six digits, first one never zero — easy to read out loud, easy to
+   type on a phone keypad. */
+function makeResetCode(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  const n = arr[0] ?? 0;
+  return String(100000 + (n % 900000));
+}
+
+type ResetCodeCheck =
+  | {
+      ok: true;
+      user: UserRow;
+      row: typeof schema.passwordResetCodes.$inferSelect;
+    }
+  | { ok: false; error: string };
+
+/* The one code check both verifyResetCode and resetPassword share:
+   finds the account, then its latest live code, and compares hashes.
+   Wrong/expired/missing all read the same generic message — the
+   only detail ever returned is how many tries are left on a wrong
+   code, which says nothing about the account. A wrong try burns one
+   of 5; at 5 the code is deleted, so guessing is capped per code. */
+async function checkResetCode(
+  ctx: Ctx,
+  rawEmail: string,
+  code: string,
+): Promise<ResetCodeCheck> {
+  const db = ctx.db<typeof schema>();
+  const email = normalizeEmail(rawEmail);
+  const generic = "الكود ده غلط أو انتهت صلاحيته — اطلب كود جديد من الأول";
+  if (!isValidEmail(email)) return { ok: false, error: generic };
+  const users = await db
+    .select()
+    .from(schema.users)
+    .where(eq(schema.users.email, email))
+    .limit(1);
+  const user = users[0];
+  if (!user) return { ok: false, error: generic };
+  const now = new Date();
+  const rows = await db
+    .select()
+    .from(schema.passwordResetCodes)
+    .where(
+      and(
+        eq(schema.passwordResetCodes.userId, user.id),
+        isNull(schema.passwordResetCodes.usedAt),
+      ),
+    )
+    .orderBy(desc(schema.passwordResetCodes.createdAt))
+    .limit(1);
+  const row = rows[0];
+  if (!row || row.expiresAt <= now) return { ok: false, error: generic };
+  if (row.attempts >= RESET_CODE_MAX_ATTEMPTS) {
+    await db
+      .delete(schema.passwordResetCodes)
+      .where(eq(schema.passwordResetCodes.id, row.id));
+    return { ok: false, error: "حاولت كذا مرة بكود غلط — اطلب كود جديد" };
+  }
+  if ((await sha256Hex(code.trim())) !== row.codeHash) {
+    const attempts = row.attempts + 1;
+    if (attempts >= RESET_CODE_MAX_ATTEMPTS) {
+      await db
+        .delete(schema.passwordResetCodes)
+        .where(eq(schema.passwordResetCodes.id, row.id));
+      return { ok: false, error: "حاولت كذا مرة بكود غلط — اطلب كود جديد" };
+    }
+    await db
+      .update(schema.passwordResetCodes)
+      .set({ attempts })
+      .where(eq(schema.passwordResetCodes.id, row.id));
+    const left = RESET_CODE_MAX_ATTEMPTS - attempts;
+    return {
+      ok: false,
+      error: `الكود غلط — اتأكد من الأرقام وحاول تاني (فاضل ${left} ${left === 1 ? "محاولة" : "محاولات"})`,
+    };
+  }
+  return { ok: true, user, row };
 }
 
 /** Throws unless the shortcut exists and belongs to this user.
@@ -1680,6 +1766,132 @@ export const Actions = {
       });
       ctx.invalidateQueries();
       return { restored: true };
+    },
+  }),
+
+  /* ---------- password reset by emailed code (2026-12-01) ----------
+     Forgot password, smoothed out: email → 6-digit code → new
+     password. Security, all deliberate:
+     - NO enumeration: requestPasswordReset answers the same
+       { ok: true } whether the email exists, is malformed, or has
+       no account — and whether the email actually went out.
+     - Only the SHA-256 of the code is stored; the code itself never
+       touches the database. Codes live 15 minutes, one live code
+       per account, max 5 wrong tries, single-use, and a 60-second
+       gap between new codes for the same account.
+     - The final step re-checks the code and, on success, sets the
+       new password (same hashPassword as register/change) and signs
+       the account out everywhere — a stolen code alone is useless
+       after the reset, and a reset locks out any other session.
+     - Delivery is pluggable (lib/email.ts): Resend when
+       RESEND_API_KEY is set, otherwise the server log (dev only).
+     Change-password while signed in already exists (changePassword
+     below) and is untouched. */
+  requestPasswordReset: defineAction({
+    description:
+      "Sends a 6-digit password-reset code to the account's email. Always answers ok:true — whether the email exists or not — so the endpoint can never be used to probe for accounts.",
+    request: z.object({
+      email: z.string().trim().min(5).max(120),
+    }),
+    response: z.object({ ok: z.literal(true) }),
+    handler: async (ctx, args): Promise<{ ok: true }> => {
+      const db = ctx.db<typeof schema>();
+      const email = normalizeEmail(args.email);
+      if (!isValidEmail(email)) return { ok: true as const };
+      const rows = await db
+        .select()
+        .from(schema.users)
+        .where(eq(schema.users.email, email))
+        .limit(1);
+      const user = rows[0];
+      if (!user) return { ok: true as const };
+      const now = new Date();
+      /* A code sent less than a minute ago stays the live one — the
+         user just waits out the resend countdown instead of getting
+         a pile of codes. */
+      const live = await db
+        .select()
+        .from(schema.passwordResetCodes)
+        .where(
+          and(
+            eq(schema.passwordResetCodes.userId, user.id),
+            isNull(schema.passwordResetCodes.usedAt),
+          ),
+        )
+        .orderBy(desc(schema.passwordResetCodes.createdAt))
+        .limit(1);
+      const prev = live[0];
+      if (
+        prev &&
+        prev.expiresAt > now &&
+        now.getTime() - prev.createdAt.getTime() < RESET_RESEND_COOLDOWN_MS
+      ) {
+        return { ok: true as const };
+      }
+      /* One live code per account: the previous unused ones die. */
+      await db
+        .delete(schema.passwordResetCodes)
+        .where(
+          and(
+            eq(schema.passwordResetCodes.userId, user.id),
+            isNull(schema.passwordResetCodes.usedAt),
+          ),
+        );
+      const code = makeResetCode();
+      await db.insert(schema.passwordResetCodes).values({
+        userId: user.id,
+        codeHash: await sha256Hex(code),
+        expiresAt: new Date(now.getTime() + RESET_CODE_MS),
+      });
+      await sendPasswordResetCode(email, code);
+      return { ok: true as const };
+    },
+  }),
+
+  verifyResetCode: defineAction({
+    description:
+      "Checks a password-reset code for an email (wrong/expired/unknown all read the same generic message; a wrong code burns one of 5 tries).",
+    request: z.object({
+      email: z.string().trim().min(5).max(120),
+      code: z.string().trim().min(6).max(6),
+    }),
+    response: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+    handler: async (ctx, args) => {
+      const checked = await checkResetCode(ctx, args.email, args.code);
+      if (!checked.ok) return { ok: false, error: checked.error };
+      return { ok: true, error: null };
+    },
+  }),
+
+  resetPassword: defineAction({
+    description:
+      "Sets a new password with a valid reset code, then signs the account out on every device.",
+    request: z.object({
+      email: z.string().trim().min(5).max(120),
+      code: z.string().trim().min(6).max(6),
+      newPassword: z.string().min(1).max(100),
+    }),
+    response: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+    handler: async (ctx, args) => {
+      const db = ctx.db<typeof schema>();
+      const checked = await checkResetCode(ctx, args.email, args.code);
+      if (!checked.ok) return { ok: false, error: checked.error };
+      const { user, row } = checked;
+      const passwordHash = await hashPassword(args.newPassword);
+      await db
+        .update(schema.users)
+        .set({ passwordHash, updatedAt: new Date() })
+        .where(eq(schema.users.id, user.id));
+      await db
+        .update(schema.passwordResetCodes)
+        .set({ usedAt: new Date() })
+        .where(eq(schema.passwordResetCodes.id, row.id));
+      /* A reset locks out every other session at once. */
+      await db
+        .delete(schema.sessions)
+        .where(eq(schema.sessions.userId, user.id));
+      ctx.invalidateQueries();
+      return { ok: true, error: null };
     },
   }),
 

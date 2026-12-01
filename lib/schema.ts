@@ -85,6 +85,26 @@ export const siteConfig = pgTable("site_config", {
   value: text("value").notNull(),
 });
 
+/* Password-reset codes (2026-12-01): one row per code request.
+   Only the SHA-256 of the 6-digit code is stored — the code itself
+   never touches the database. A code is live while it is unused and
+   unexpired (15 minutes); each wrong try bumps `attempts`, and at 5
+   the code is dead. At most one live code per account: requesting a
+   new code deletes the previous unused ones first. */
+export const passwordResetCodes = pgTable("password_reset_codes", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  usedAt: ts("used_at"),
+  createdAt: ts("created_at")
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 /* Hierarchical folders for the file-explorer navigation. A folder
    belongs to one account and may nest inside another folder of the
    same account (parent_id null = top level). sort_order is the

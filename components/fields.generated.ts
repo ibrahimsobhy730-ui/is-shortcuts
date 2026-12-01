@@ -62,6 +62,48 @@ export const FIELDS = {
       "maxLength": 200
     }
   },
+  "requestPasswordReset": {
+    "email": {
+      "name": "email",
+      "minLength": 5,
+      "required": true,
+      "maxLength": 120
+    }
+  },
+  "verifyResetCode": {
+    "email": {
+      "name": "email",
+      "minLength": 5,
+      "required": true,
+      "maxLength": 120
+    },
+    "code": {
+      "name": "code",
+      "minLength": 6,
+      "required": true,
+      "maxLength": 6
+    }
+  },
+  "resetPassword": {
+    "email": {
+      "name": "email",
+      "minLength": 5,
+      "required": true,
+      "maxLength": 120
+    },
+    "code": {
+      "name": "code",
+      "minLength": 6,
+      "required": true,
+      "maxLength": 6
+    },
+    "newPassword": {
+      "name": "newPassword",
+      "minLength": 1,
+      "required": true,
+      "maxLength": 100
+    }
+  },
   "setEmail": {
     "token": {
       "name": "token"

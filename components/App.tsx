@@ -2832,9 +2832,8 @@ export function App() {
    "Remember me" is on by default (permanent sliding session); turning
    it off keeps the session only until the browser closes. There is no
    email recovery channel for this product, so instead of a dead
-   "forgot password" link the login form explains honestly how access is
-   restored: stay signed in, or ask the owner to reset the password from
-   «حسابي» on any signed-in device. */
+   "forgot password" link (2026-12-01): the login form sends a 6-digit
+   code to the account's email — email → code → new password → done. */
 /* Fold Arabic-Indic (٠١٢٣) and Eastern Arabic (۰۱۲۳) digits to
    Western 0-9 — mirrors the server's normalizeDigits, so a mobile
    number typed on an Arabic keyboard validates (and signs in)
@@ -2895,7 +2894,18 @@ function AuthPage({
   const [showConfirm, setShowConfirm] = useState(false);
   const [remember, setRemember] = useState(true);
   const [terms, setTerms] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
+  /* Forgot password (2026-12-01): a small state machine inside the
+     same auth card — email → 6-digit code → new password → done.
+     "off" is the normal login/register form. */
+  const [resetStep, setResetStep] = useState<"off" | "email" | "code" | "new" | "done">("off");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [resetPw, setResetPw] = useState("");
+  const [resetConfirm, setResetConfirm] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const [showResetPw, setShowResetPw] = useState(false);
   /* The remember-me explanation lives behind a small info
      popover (v78 brief): the row itself carries only the short
      label, the full text opens on demand. */
@@ -2912,6 +2922,7 @@ function AuthPage({
   const autoPairRef = useRef("");
 
   const strength = passwordStrength(password);
+  const resetStrength = passwordStrength(resetPw);
 
   const authMut = useMutation({
     mutationFn: async () => {
@@ -2983,6 +2994,114 @@ function AuthPage({
       autoPairRef.current = `${identifier.trim()}\n${password}`;
     authMut.mutate();
   };
+
+  /* Forgot-password flow: one small step at a time, same card.
+     Email → code → new password → done. The server answers the
+     same way whether the email has an account or not, so the UI
+     never hints at it either — after "send", it always moves to
+     the code step. */
+  const openReset = () => {
+    setResetEmail(identifier.includes("@") ? identifier.trim() : "");
+    setResetCode("");
+    setResetPw("");
+    setResetConfirm("");
+    setResetError(null);
+    setResendIn(0);
+    setResetStep("email");
+  };
+  const closeReset = () => {
+    setResetStep("off");
+    setResetError(null);
+    setPassword("");
+    setIdentifier(resetEmail || identifier);
+    setMode("login");
+  };
+  const submitReset = async () => {
+    if (resetBusy) return;
+    if (resetStep === "email") {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(resetEmail.trim())) {
+        return setResetError("اكتب بريد إلكتروني صحيح (مثال: name@gmail.com)");
+      }
+      setResetError(null);
+      setResetBusy(true);
+      try {
+        await api.requestPasswordReset({ email: resetEmail.trim() });
+        setResetCode("");
+        setResendIn(60);
+        setResetStep("code");
+      } catch {
+        setResetError("الاتصال متمّش — اتأكد من النت وحاول تاني");
+      } finally {
+        setResetBusy(false);
+      }
+      return;
+    }
+    if (resetStep === "code") {
+      if (!/^[0-9]{6}$/.test(resetCode.trim())) {
+        return setResetError("اكتب الكود — 6 أرقام زي ما وصلك");
+      }
+      setResetError(null);
+      setResetBusy(true);
+      try {
+        const res = await api.verifyResetCode({ email: resetEmail.trim(), code: resetCode.trim() });
+        if (res.ok) {
+          setResetPw("");
+          setResetConfirm("");
+          setResetStep("new");
+        } else {
+          setResetError(res.error ?? "الكود غلط — حاول تاني");
+        }
+      } catch {
+        setResetError("الاتصال متمّش — اتأكد من النت وحاول تاني");
+      } finally {
+        setResetBusy(false);
+      }
+      return;
+    }
+    if (resetStep === "new") {
+      if (!resetPw) return setResetError("اكتب كلمة المرور الجديدة");
+      if (resetConfirm !== resetPw) {
+        return setResetError("تأكيد كلمة المرور مش مطابق لكلمة المرور");
+      }
+      setResetError(null);
+      setResetBusy(true);
+      try {
+        const res = await api.resetPassword({
+          email: resetEmail.trim(),
+          code: resetCode.trim(),
+          newPassword: resetPw,
+        });
+        if (res.ok) {
+          setResetStep("done");
+        } else {
+          setResetError(res.error ?? "حصلت مشكلة — حاول تاني");
+        }
+      } catch {
+        setResetError("الاتصال متمّش — اتأكد من النت وحاول تاني");
+      } finally {
+        setResetBusy(false);
+      }
+    }
+  };
+  const resendCode = async () => {
+    if (resetBusy || resendIn > 0) return;
+    setResetError(null);
+    setResetBusy(true);
+    try {
+      await api.requestPasswordReset({ email: resetEmail.trim() });
+      setResendIn(60);
+    } catch {
+      setResetError("الاتصال متمّش — اتأكد من النت وحاول تاني");
+    } finally {
+      setResetBusy(false);
+    }
+  };
+  /* Resend countdown: one tick a second while it runs. */
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = window.setTimeout(() => setResendIn((v) => v - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendIn]);
 
   /* The auto sign-in beat: 700ms after the login pair last changed,
      try it — silently, once per pair (see autoPairRef above). */
@@ -3087,6 +3206,237 @@ function AuthPage({
         </p>
       </div>
 
+      {resetStep !== "off" ? (
+        <form
+          key={resetStep}
+          className="auth-in auth-form"
+          style={{ "--d": "130ms" } as React.CSSProperties}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitReset();
+          }}
+        >
+          <button
+            type="button"
+            onClick={closeReset}
+            aria-label={lang === "en" ? "Back to sign-in" : "رجوع للدخول"}
+            className="lux-btn -mt-1 mb-1 flex items-center gap-1 self-start rounded-full px-2 py-1 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)]"
+          >
+            <Icon d={I.chevronRight} size={16} />
+            {lang === "en" ? "Back to sign-in" : "رجوع للدخول"}
+          </button>
+          <h2 className="text-xl font-extrabold">
+            {resetStep === "email"
+              ? lang === "en" ? "Forgot your password?" : "نسيت كلمة المرور؟"
+              : resetStep === "code"
+                ? lang === "en" ? "Enter the code" : "اكتب الكود"
+                : resetStep === "new"
+                  ? lang === "en" ? "New password" : "كلمة مرور جديدة"
+                  : lang === "en" ? "Password changed" : "تم تغيير كلمة المرور"}
+          </h2>
+          {resetStep === "email" && (
+            <>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+                {lang === "en"
+                  ? "Type the email you registered with — we'll send a 6-digit code there."
+                  : "اكتب البريد الإلكتروني اللي سجّلت بيه — هنبعت لك كود من 6 أرقام عليه."}
+              </p>
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-sm font-bold">{lang === "en" ? "Email" : "البريد الإلكتروني"}</span>
+                <span className="relative block">
+                  <span className={fieldIcon}>
+                    <Icon d={I.mail} size={18} />
+                  </span>
+                  <input
+                    {...FIELDS.requestPasswordReset.email}
+                    aria-label={lang === "en" ? "Email" : "البريد الإلكتروني"}
+                    dir="ltr"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoFocus
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder="name@gmail.com"
+                    className={`${field} text-left font-mono tracking-wide`}
+                  />
+                </span>
+                <span className="auth-helper">
+                  {lang === "en"
+                    ? "If this email belongs to an account, the code arrives within moments."
+                    : "لو البريد ده مربوط بحساب، الكود هيوصلك خلال لحظات."}
+                </span>
+              </label>
+            </>
+          )}
+          {resetStep === "code" && (
+            <>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+                {lang === "en"
+                  ? <>We sent a 6-digit code to <span dir="ltr" className="font-mono font-bold text-[var(--text)]">{resetEmail}</span> — it works for 15 minutes.</>
+                  : <>بعتنا كود من 6 أرقام على <span dir="ltr" className="font-mono font-bold text-[var(--text)]">{resetEmail}</span> — صالح 15 دقيقة.</>}
+              </p>
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-sm font-bold">{lang === "en" ? "The code" : "الكود"}</span>
+                <input
+                  {...FIELDS.verifyResetCode.code}
+                  aria-label={lang === "en" ? "Reset code — 6 digits" : "كود إعادة التعيين — 6 أرقام"}
+                  dir="ltr"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                  placeholder="••••••"
+                  className="auth-input w-full py-3 text-center text-2xl font-extrabold tracking-[0.5em] outline-none"
+                />
+              </label>
+              <div className="mt-3 flex items-center justify-between gap-2 text-[13px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setResetStep("email")}
+                  className="lux-btn text-[var(--accent)] hover:text-[var(--accent-strong)]"
+                >
+                  {lang === "en" ? "Change the email" : "غيّر البريد"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void resendCode()}
+                  disabled={resetBusy || resendIn > 0}
+                  className="lux-btn text-[var(--accent)] hover:text-[var(--accent-strong)] disabled:opacity-50"
+                >
+                  {resendIn > 0
+                    ? lang === "en" ? `Send again in ${resendIn}s` : `ابعت تاني بعد ${resendIn} ث`
+                    : lang === "en" ? "Send the code again" : "ابعت الكود تاني"}
+                </button>
+              </div>
+            </>
+          )}
+          {resetStep === "new" && (
+            <>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+                {lang === "en"
+                  ? "The code is right — now pick your new password."
+                  : "الكود صح — اختار كلمة المرور الجديدة دلوقتي."}
+              </p>
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-sm font-bold">{lang === "en" ? "New password" : "كلمة المرور الجديدة"}</span>
+                <span className="relative block">
+                  <span className={fieldIcon}>
+                    <Icon d={I.lock} size={18} />
+                  </span>
+                  <input
+                    {...FIELDS.resetPassword.newPassword}
+                    aria-label={lang === "en" ? "New password" : "كلمة المرور الجديدة"}
+                    type={showResetPw ? "text" : "password"}
+                    autoComplete="new-password"
+                    autoFocus
+                    value={resetPw}
+                    onChange={(e) => setResetPw(e.target.value)}
+                    placeholder={lang === "en" ? "Your new password" : "كلمة المرور الجديدة"}
+                    className={fieldPw}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showResetPw ? (lang === "en" ? "Hide password" : "إخفاء كلمة المرور") : lang === "en" ? "Show password" : "إظهار كلمة المرور"}
+                    onClick={() => setShowResetPw((v) => !v)}
+                    className="absolute end-2 top-1/2 -translate-y-1/2 rounded-[var(--radius)] p-2 text-[var(--dim)]"
+                  >
+                    <Icon d={showResetPw ? I.eyeOff : I.eye} size={18} />
+                  </button>
+                </span>
+                {resetPw.length > 0 && (
+                  <span className="mt-1 block text-xs font-semibold text-[var(--dim)]">
+                    {lang === "en" ? "Password strength: " : "قوة كلمة المرور: "}{lang === "en" ? ({ "ضعيفة": "Weak", "مقبولة": "Fair", "قوية": "Strong", "ممتازة": "Excellent" }[resetStrength.label] ?? resetStrength.label) : resetStrength.label}
+                  </span>
+                )}
+              </label>
+              <label className="mt-3 block">
+                <span className="mb-1.5 block text-sm font-bold">{lang === "en" ? "Confirm password" : "تأكيد كلمة المرور"}</span>
+                <span className="relative block">
+                  <span className={fieldIcon}>
+                    <Icon d={I.shield} size={18} />
+                  </span>
+                  <input
+                    aria-label={lang === "en" ? "Confirm password" : "تأكيد كلمة المرور"}
+                    type={showResetPw ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={resetConfirm}
+                    onChange={(e) => setResetConfirm(e.target.value)}
+                    placeholder={lang === "en" ? "Type it again exactly" : "اكتبها تاني زي ما هي"}
+                    className={fieldPw}
+                  />
+                </span>
+                {resetConfirm.length > 0 && (
+                  <span
+                    className={`mt-1 block text-xs font-semibold ${
+                      resetConfirm === resetPw ? "text-[var(--cyan)]" : "text-[var(--danger)]"
+                    }`}
+                  >
+                    {resetConfirm === resetPw ? (lang === "en" ? "Matches the password" : "مطابقة لكلمة المرور") : lang === "en" ? "Doesn't match yet" : "لسه مش مطابقة"}
+                  </span>
+                )}
+              </label>
+            </>
+          )}
+          {resetStep === "done" && (
+            <div role="status" className="mt-4 flex flex-col items-center text-center">
+              <span className="btn-lux flex h-[72px] w-[72px] items-center justify-center rounded-full text-[var(--accent-ink)]">
+                <span className="animate-copy-pop flex">
+                  <Icon d={I.check} size={34} strokeWidth={2} />
+                </span>
+              </span>
+              <p className="mt-4 text-sm font-semibold leading-relaxed text-[var(--dim)]">
+                {lang === "en"
+                  ? "Your password is changed — sign in with the new one."
+                  : "كلمة المرور اتغيّرت — سجّل دخولك بكلمة المرور الجديدة."}
+              </p>
+            </div>
+          )}
+          {resetError && (
+            <p role="alert" aria-live="assertive" className="auth-error mt-4">
+              {resetError}
+            </p>
+          )}
+          {resetStep !== "done" && (
+            <button
+              type="submit"
+              aria-label={
+                resetStep === "email"
+                  ? lang === "en" ? "Send the code" : "ابعت الكود"
+                  : resetStep === "code"
+                    ? lang === "en" ? "Confirm the code" : "تأكيد الكود"
+                    : lang === "en" ? "Change the password" : "غيّر كلمة المرور"
+              }
+              disabled={resetBusy}
+              className="btn-lux auth-submit mt-4 disabled:opacity-60"
+            >
+              {resetBusy ? (
+                <span className="auth-btn-loading">
+                  <span className="auth-spinner" aria-hidden="true" />
+                  {lang === "en" ? "One moment…" : "لحظة…"}
+                </span>
+              ) : resetStep === "email" ? (
+                lang === "en" ? "Send the code" : "ابعت الكود"
+              ) : resetStep === "code" ? (
+                lang === "en" ? "Confirm the code" : "تأكيد الكود"
+              ) : (
+                lang === "en" ? "Change the password" : "غيّر كلمة المرور"
+              )}
+            </button>
+          )}
+          {resetStep === "done" && (
+            <button
+              type="button"
+              onClick={closeReset}
+              className="btn-lux auth-submit mt-4"
+            >
+              {lang === "en" ? "Back to sign-in" : "رجوع للدخول"}
+            </button>
+          )}
+        </form>
+      ) : (
+        <>
       <div
         role="tablist"
         aria-label={lang === "en" ? "Sign-in method" : "طريقة الدخول"}
@@ -3422,8 +3772,7 @@ function AuthPage({
               <button
                 type="button"
                 aria-label={lang === "en" ? "Forgot your password?" : "نسيت كلمة المرور؟"}
-                aria-expanded={forgotOpen}
-                onClick={() => setForgotOpen((v) => !v)}
+                onClick={openReset}
                 className="auth-forgot-link"
               >
                 {lang === "en" ? "Forgot your password?" : "نسيت كلمة المرور؟"}
@@ -3434,13 +3783,6 @@ function AuthPage({
                 {lang === "en"
                   ? "Your email or mobile is saved on this device and filled in for you next time — sign-in itself stays open until you sign out."
                   : "بريدك أو رقم موبايلك بيتحفظ على الجهاز ده وبيتملى لك تلقائيًا المرة الجاية — والدخول نفسه بيفضل مفتوح لحد ما تسجّل خروج بنفسك."}
-              </p>
-            )}
-            {forgotOpen && (
-              <p className="animate-rise rounded-[var(--radius)] bg-[var(--surface-alt)] px-3.5 py-3 text-sm leading-relaxed text-[var(--dim)]">
-                {lang === "en"
-                  ? "Your account stays open on the devices you signed in from — open the site on any of them and change your password from «My account». If you lost all your devices, contact the platform owner to reset your password from their account."
-                  : "حسابك بيظل مفتوحاً على أجهزتك اللي سجّلت دخولك منها — افتح الموقع من أي جهاز منهم وغيّر كلمة المرور من «حسابي». ولو فقدت كل أجهزتك، تواصل مع صاحب المنصة عشان يعيد تعيين كلمة مرورك من حسابه."}
               </p>
             )}
           </div>
@@ -3496,6 +3838,8 @@ function AuthPage({
           )}
         </button>
       </form>
+      )}
+        </>
       )}
 
       {/* One quiet privacy line (merged): sessions live on
