@@ -742,6 +742,26 @@ export function EditorModal({
                   </span>
                 )}
               </div>
+              {/* «الاختصار الخارجي» — a first-class field, not a
+                  footnote: it sits next to the in-site trigger
+                  because the two are how you reach this reply
+                  (inside the site / in another program).
+                  Reminder-only: it is never copied with the reply. */}
+              <div className="block" data-tip="الاختصار اللي بتستخدمه في برنامج تاني عشان توصل للرد ده">
+                {labelWithIcon(I.link, "الاختصار الخارجي (اختياري)")}
+                <input
+                  {...FIELDS.createShortcut.extShortcut}
+                  aria-label="الاختصار الخارجي"
+                  dir="ltr"
+                  value={extShortcut}
+                  onChange={(e) => setExtShortcut(e.target.value)}
+                  placeholder=";salam"
+                  className={`${field} font-mono`}
+                />
+                <span className="mt-1 block text-xs text-[var(--dim)]">
+                  الاختصار اللي بتستخدمه في برنامج تاني (زي Text Blaze) عشان توصل للرد ده — دي ملاحظة بس، مش بتتنسخ مع الرد.
+                </span>
+              </div>
               <div data-tip="نص الرد الكامل — نسّقه من شريط الأدوات اللي فوق">
                 <span className="mb-1.5 flex items-center gap-2 text-sm font-bold">
                   <span className="editor-label-icon">
@@ -915,23 +935,6 @@ export function EditorModal({
               </div>
             </div>
           </div>
-
-          {/* «ملاحظة: اختصار خارجي» — a reminder-only note, one
-              muted line at the bottom. The field and its data are
-              untouched (preserved in backup/export/import); only
-              its placement changed. */}
-          <label className="mt-6 flex items-center gap-2 border-t border-[var(--border)] pt-4 text-xs text-[var(--dim)]">
-            <span className="shrink-0 font-bold">ملاحظة: اختصار خارجي</span>
-            <input
-              {...FIELDS.createShortcut.extShortcut}
-              aria-label="ملاحظة: اختصار خارجي"
-              dir="ltr"
-              value={extShortcut}
-              onChange={(e) => setExtShortcut(e.target.value)}
-              placeholder=";salam"
-              className="min-w-0 flex-1 rounded-[8px] border border-[var(--border)] bg-transparent px-2 py-1.5 font-mono text-xs text-[var(--dim)] outline-none focus:border-[var(--accent)]"
-            />
-          </label>
 
           {error && (
             <p role="alert" className="mt-4 rounded-[var(--radius)] bg-[var(--danger-soft)] px-3 py-2 text-sm font-semibold text-[var(--danger)]">
