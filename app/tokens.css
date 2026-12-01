@@ -107,6 +107,10 @@
   --logo-lo: oklch(from var(--accent) 0.44 0.145 h);
   --bg: oklch(0.962 0.016 252);
   --surface: oklch(1 0 0 / 0.86);
+  /* Polish (2026-12-01): the opaque twin of --surface — for
+     floating panels (search suggestions) where page text must
+     never ghost through. Same colour, alpha 1. */
+  --surface-solid: oklch(1 0 0);
   --surface-alt: oklch(0.945 0.02 252 / 0.82);
   --surface-elevated: oklch(1 0 0 / 0.94);
   --surface-hover: oklch(0.955 0.018 252 / 0.92);
@@ -180,6 +184,10 @@
   --logo-lo: oklch(from var(--accent) 0.66 0.13 h);
   --bg: oklch(0.082 0.03 264);
   --surface: oklch(0.155 0.034 262 / 0.82);
+  /* Polish (2026-12-01): the opaque twin of --surface — for
+     floating panels (search suggestions) where page text must
+     never ghost through. Same colour, alpha 1. */
+  --surface-solid: oklch(0.155 0.034 262);
   --surface-alt: oklch(0.20 0.038 260 / 0.78);
   --surface-elevated: oklch(0.185 0.036 261 / 0.92);
   --surface-hover: oklch(0.195 0.038 260 / 0.88);
@@ -5096,10 +5104,15 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
   overflow: hidden;
   border-radius: var(--radius);
   border: 1px solid transparent;
+  /* Polish (2026-12-01): the surface layer is the OPAQUE
+     --surface-solid now — the old translucent --surface let hero
+     text, pills and the toolbar ghost through the panel (worst in
+     dark). The accent radial tints still paint over it, so the
+     glass look stays, but nothing reads through anymore. */
   background:
     radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 55%) padding-box,
     radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 60%) padding-box,
-    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(var(--surface-solid), var(--surface-solid)) padding-box,
     linear-gradient(135deg, color-mix(in srgb, var(--accent) 75%, transparent), color-mix(in srgb, var(--accent) 22%, transparent) 45%, color-mix(in srgb, var(--accent) 55%, transparent)) border-box;
   box-shadow: 0 20px 52px -16px color-mix(in srgb, var(--accent) 75%, transparent), 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), 0 2px 10px -4px rgb(0 0 0 / 0.12);
   padding: 14px 16px;

@@ -124,6 +124,9 @@ export function copyOutcome(
 
 /** Human file size for the media UI ("2.4 ميجا", "380 كيلو"). */
 export function formatMediaSize(bytes: number): string {
+  /* Polish (2026-12-01): a bad shape (undefined / NaN) used to
+     render a literal «NaN كيلو» — return "" so no size shows. */
+  if (!Number.isFinite(bytes)) return "";
   if (bytes >= 1024 * 1024) {
     const mb = bytes / (1024 * 1024);
     return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} ميجا`;

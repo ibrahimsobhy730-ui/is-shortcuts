@@ -177,7 +177,10 @@ export function DetailsPanel({
         </button>
       </div>
 
-      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[13px]">
+      {/* Polish (2026-12-01): fixed label column + shared edges —
+          labels right-aligned in a 96px column, values left-aligned,
+          so the meta reads as one tidy table instead of ragged rows. */}
+      <dl className="mt-4 grid grid-cols-[96px_1fr] gap-x-3 gap-y-1.5 text-[13px] [&_dt]:text-right [&_dd]:text-left">
         <dt className="font-semibold text-[var(--faint)]">المجلد</dt>
         <dd className="font-semibold">{folderPath}</dd>
         <dt className="font-semibold text-[var(--faint)]">الحالة</dt>
@@ -301,9 +304,11 @@ export function DetailsPanel({
       {/* إدارة الرد — نفس مجموعة البطاقة (2026-11-26): التثبيت
           والتعديل والحذف جنب بعض في حبّة واحدة مقسّمة؛ النجمة
           بتفضل برّاها لأنها حالة مش إجراء إدارة. التكرار
-          والتصدير لسه على البطاقة. */}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <div className="card-action-group" role="group" aria-label="إجراءات إدارة الرد">
+          والتصدير لسه على البطاقة. Polish (2026-12-01): the row is
+          one scrollable line now — «مفضلة» used to wrap alone onto
+          its own row. */}
+      <div className="mt-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
+        <div className="card-action-group shrink-0" role="group" aria-label="إجراءات إدارة الرد">
           <button
             type="button"
             aria-label={item.pinned ? `إلغاء تثبيت ${item.title}` : `تثبيت ${item.title}`}
@@ -343,7 +348,7 @@ export function DetailsPanel({
           data-tip={item.favorite ? "إزالة من المفضلة" : "إضافة للمفضلة"}
           aria-pressed={item.favorite}
           onClick={onFavorite}
-          className={`${actBtn} ${item.favorite ? "border-[var(--favorite)] text-[var(--favorite)]" : ""}`}
+          className={`shrink-0 ${actBtn} ${item.favorite ? "border-[var(--favorite)] text-[var(--favorite)]" : ""}`}
         >
           <Icon d={I.star} size={16} />
           {item.favorite ? "في المفضلة" : "مفضلة"}

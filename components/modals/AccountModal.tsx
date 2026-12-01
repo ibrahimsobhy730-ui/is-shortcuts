@@ -179,7 +179,11 @@ export function AccountModal({
         <div className="mt-5">
           <h3 className="font-semibold">تغيير كلمة المرور</h3>
           <div className="mt-2 flex flex-col gap-2.5">
-            <span className="block" data-tip="كلمة المرور اللي بتستخدمها دلوقتي">
+            {/* Polish (2026-12-01): these two tooltips render BELOW
+                their fields — above, they occluded the field above
+                them (the new-password tip covered the
+                current-password placeholder). */}
+            <span className="block" data-tip="كلمة المرور اللي بتستخدمها دلوقتي" data-tip-pos="below">
             <input
               {...FIELDS.changePassword.currentPassword}
               aria-label="كلمة المرور الحالية"
@@ -191,7 +195,7 @@ export function AccountModal({
               className={field}
             />
             </span>
-            <span className="block" data-tip="كلمة المرور الجديدة — أي طول تختاره">
+            <span className="block" data-tip="كلمة المرور الجديدة — أي طول تختاره" data-tip-pos="below">
             <input
               {...FIELDS.changePassword.newPassword}
               aria-label="كلمة المرور الجديدة"

@@ -313,6 +313,13 @@ const TOKEN_KEY = "is-session-token";
    may offer that separately via the form's autocomplete). */
 const SAVED_ID_KEY = "is-saved-login-id";
 
+/* Polish (2026-12-01): a single shared empty-triggers array, so
+   passing "no triggers" to a memoized card never allocates a fresh
+   [] per card per render (a fresh array defeats memo — every card
+   re-renders on every keystroke). Use `?? EMPTY_TRIGGERS` wherever
+   a triggers list is looked up by id. */
+const EMPTY_TRIGGERS: string[] = [];
+
 /* ---------- icons (Lucide) ---------- */
 export const I = {
   copy: Copy,
@@ -1617,13 +1624,24 @@ export function AvatarFace({
       />
     );
   }
+  /* Polish (2026-12-01): the bare first letter «إ» (alef + hamza
+     below) reads as a «!» error glyph in bold — use the first
+     letters of the first two words, hamza stripped, so «إبراهيم
+     صبحي» becomes «اص». Falls back to one letter, then «؟». */
+  const initials = (() => {
+    const words = displayName.trim().split(/\s+/).filter(Boolean);
+    const strip = (c: string) => c.replace(/[إآأ]/g, "ا");
+    const first = words[0] ? strip(words[0].charAt(0)) : "";
+    const second = words[1] ? strip(words[1].charAt(0)) : "";
+    return first + second || "؟";
+  })();
   return (
     <span
       aria-hidden="true"
       className={`avatar-face flex shrink-0 items-center justify-center rounded-full bg-[var(--accent)] bg-[linear-gradient(150deg,var(--accent),var(--accent-strong))] font-bold text-[var(--accent-ink)] ${textClass}`}
       style={{ width: size, height: size }}
     >
-      {displayName.charAt(0) || "؟"}
+      {initials}
     </span>
   );
 }
@@ -3068,6 +3086,11 @@ function AuthPage({
       <div className="auth-in mb-5 flex justify-center" style={{ "--d": "20ms" } as React.CSSProperties}>
         <Logo size={64} />
       </div>
+      {/* Polish (2026-12-01): the greeting belongs to sign-in only.
+          While the reset form is open it showed «أهلاً بعودتك /
+          اكتب اختصار — وخد الرد فورًا» above «نسيت كلمة المرور؟» —
+          the reset form carries its own heading + back button. */}
+      {resetStep === "off" && (
       <div className="auth-in auth-greeting" style={{ "--d": "40ms" } as React.CSSProperties}>
         <h1 className="auth-title">
           {mode === "login" ? (lang === "en" ? "Welcome back" : "أهلاً بعودتك") : lang === "en" ? "Your private IS account" : "حسابك الخاص في IS"}
@@ -3078,6 +3101,7 @@ function AuthPage({
             : lang === "en" ? "Create your account and keep your shortcuts private to you." : "اعمل حسابك واحفظ اختصاراتك الخاصة بيك"}
         </p>
       </div>
+      )}
 
       {resetStep !== "off" ? (
         <form
@@ -4032,7 +4056,11 @@ function Workspace({
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    setVisibleCount(30);
+    /* Polish (2026-12-01): only reset when the count actually
+       changed — the unconditional setVisibleCount(30) fired a
+       whole extra full-tree commit on every keystroke. A functional
+       update returning the same value bails out without a render. */
+    setVisibleCount((n) => (n === 30 ? n : 30));
   }, [search, category, view]);
 
   /* Scroll awareness: once the page moves, the header earns a soft
@@ -4041,14 +4069,38 @@ function Workspace({
      instead of a long scroll back. */
   const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
+  /* Polish (2026-12-01): the scroll listener used to call both
+     setStates on every scroll event, re-rendering the whole app
+     whenever a threshold flipped. Now the thresholds are compared
+     against refs first (same guard pattern as the pill fades) and
+     the handler runs at most once per animation frame — a full-page
+     scroll no longer costs full-tree commits. */
+  const scrolledRef = useRef(false);
+  const showTopRef = useRef(false);
+  const scrollRafRef = useRef(0);
   useEffect(() => {
     const onScroll = () => {
-      setScrolled(window.scrollY > 8);
-      setShowTop(window.scrollY > 700);
+      if (scrollRafRef.current) return;
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = 0;
+        const s = window.scrollY > 8;
+        const t = window.scrollY > 700;
+        if (s !== scrolledRef.current) {
+          scrolledRef.current = s;
+          setScrolled(s);
+        }
+        if (t !== showTopRef.current) {
+          showTopRef.current = t;
+          setShowTop(t);
+        }
+      });
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+    };
   }, []);
 
   /* Connectivity honesty: when the connection drops, a slim banner
@@ -6313,11 +6365,13 @@ function Workspace({
             tip: t("سجل كل عمليات النسخ الناجحة بوقتها"),
             onClick: () => goView("history"),
           })}
-          {railCaption(t("المجلدات"))}
           {/* ONE «المجلدات» entry (owner's 2026-12-01 order): the
               individual folders used to list here one by one — now
               this single button takes the user to the folder pill
-              row above the list, where the folders live. */}
+              row above the list, where the folders live. Polish
+              (2026-12-01): the «المجلدات» caption above it is gone —
+              the button label already says it, so the caption read
+              as a duplicated entry. */}
           {railBtn("rail-folders", I.layers, t("المجلدات"), {
             tip: t("المجلدات — كل مجلدات الردود في صف واحد فوق القائمة"),
             onClick: () => {
@@ -6506,31 +6560,6 @@ function Workspace({
           </p>
         )}
 
-        {selectedIds.size > 0 && (
-          <div className="animate-rise mt-2 flex items-center gap-2 rounded-[var(--radius)] bg-[var(--accent-soft)] px-3 py-2">
-            <span className="text-[13px] font-bold">{lang === "en" ? `${selectedIds.size} selected` : `${selectedIds.size} محدد`}</span>
-            <MoveToFolderButton
-              folders={folders}
-              counts={folderReplyCounts}
-              onMove={(folderId) => {
-                moveShortcutsTo([...selectedIds], folderId, null);
-                setSelectedIds(new Set());
-              }}
-              variant="bar"
-              subject="الردود المحددة"
-            />
-            <button
-              type="button"
-              aria-label={t("مسح التحديد")}
-              data-tip={t("مسح التحديد")}
-              onClick={() => setSelectedIds(new Set())}
-              className="lux-btn rounded-full p-1.5 text-[var(--dim)] hover:text-[var(--text)]"
-            >
-              <Icon d={I.x} size={16} />
-            </button>
-          </div>
-        )}
-
         <div role="tree" aria-label={t("شجرة المجلدات والصفحات")} className="mt-2">
           {visibleTree.map((n) => renderNode(n, searching, onNavigate))}
           {searching && visibleTree.length === 0 && (
@@ -6600,8 +6629,17 @@ function Workspace({
     walk(null, new Set());
     return rank;
   }, [childFolders]);
-  const visibleItems = displayList.slice(0, visibleCount);
-  const groupedView = category === "الكل" && search.trim() === "" && view === "default" && smartId === null;
+  /* Polish (2026-12-01): memoize the visible slice — the bare
+     `.slice()` allocated a fresh array on every render, which broke
+     the `groups` memo below (it deps on visibleItems) and re-ran
+     the grouping on every keystroke. The grouped/flat switch also
+     reads the DEFERRED query now, so it flips with the deferred
+     render instead of on the urgent keystroke commit. */
+  const visibleItems = useMemo(
+    () => displayList.slice(0, visibleCount),
+    [displayList, visibleCount],
+  );
+  const groupedView = category === "الكل" && searchQ === "" && view === "default" && smartId === null;
   const groups = useMemo(() => {
     if (!groupedView) return [];
     const map = new Map<string, Shortcut[]>();
@@ -6656,6 +6694,16 @@ function Workspace({
      the pill under it (the click is swallowed); a plain tap
      still opens its folder. */
   const pillRowRef = useRef<HTMLDivElement | null>(null);
+  /* Polish (2026-12-01): the row's direction is read once into a
+     ref (it comes from <html dir> and only changes with the
+     language) instead of calling getComputedStyle on every wheel
+     event, every pointermove, and every rAF frame of the hover
+     loop — a forced style recalc each time. */
+  const pillRtlRef = useRef(false);
+  useEffect(() => {
+    const el = pillRowRef.current;
+    if (el) pillRtlRef.current = getComputedStyle(el).direction === "rtl";
+  }, [lang]);
   const [pillFade, setPillFade] = useState({ start: false, end: false });
   const pillFadeRef = useRef({ start: false, end: false });
   const pillSuppressClickRef = useRef(false);
@@ -6685,7 +6733,7 @@ function Workspace({
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       const max = Math.max(0, el.scrollWidth - el.clientWidth);
       if (max <= 0) return;
-      const rtl = getComputedStyle(el).direction === "rtl";
+      const rtl = pillRtlRef.current;
       /* Only fall through to the page when already AT the edge in
          the wheel's direction — landing exactly on the edge is a
          valid scroll, so clamp instead of refusing it. */
@@ -6775,7 +6823,7 @@ function Workspace({
     pillHoverLastRef.current = now;
     const max = Math.max(0, el.scrollWidth - el.clientWidth);
     if (max <= 0) { stopPillHoverScroll(); return; }
-    const rtl = getComputedStyle(el).direction === "rtl";
+    const rtl = pillRtlRef.current;
     const lo = rtl ? -max : 0;
     const hi = rtl ? 0 : max;
     const next = Math.max(lo, Math.min(hi, el.scrollLeft + vel * dt));
@@ -6797,7 +6845,7 @@ function Workspace({
     const x = e.clientX - rect.left;
     const ZONE = 72;
     const MAX_SPEED = 420; // px/s at the very edge, easing to 0 at the zone's inner edge
-    const rtl = getComputedStyle(el).direction === "rtl";
+    const rtl = pillRtlRef.current;
     const pos = Math.abs(el.scrollLeft);
     const atStart = pos <= 0.5;
     const atEnd = pos >= max - 0.5;
@@ -6986,8 +7034,8 @@ function Workspace({
         key={s.id}
         item={s}
         density={density}
-        enterDelay={search.trim() ? undefined : Math.min(i, 8) * 35}
-        highlight={search.trim()}
+        enterDelay={searchQ ? undefined : Math.min(i, 8) * 35}
+        highlight={searchQ}
         selected={selectedIds.has(s.id)}
         active={detailItem?.id === s.id}
         onSelect={cardOnSelect}
@@ -7001,7 +7049,7 @@ function Workspace({
         onPreview={cardOnPreview}
         onMove={cardOnMove}
         onSaveTrigger={cardOnSaveTrigger}
-        takenTriggers={takenTriggersById.get(s.id) ?? []}
+        takenTriggers={takenTriggersById.get(s.id) ?? EMPTY_TRIGGERS}
         folders={folders}
         folderCounts={folderReplyCounts}
         dnd={cardDnd}
@@ -7028,7 +7076,7 @@ function Workspace({
       detailItem,
       folderReplyCounts,
       folders,
-      search,
+      searchQ,
       selectedIds,
       takenTriggersById,
     ],
@@ -7057,6 +7105,21 @@ function Workspace({
     ? (folderShortcuts.get(activeFolder.id) ?? []).length
     : 0;
   const inFolderView = !!activeFolder && view === "default" && !search.trim();
+  /* Polish (2026-12-01): the folder count line — only mention the
+     "including everything inside" total when subfolders actually
+     add items, otherwise the count repeats itself («16 رد …
+     16 عنصر»). */
+  const folderCountLine = (folderId: number) => {
+    const direct = (folderShortcuts.get(folderId) ?? []).length;
+    const total = descendantCount(folderId);
+    return lang === "en"
+      ? total > direct
+        ? `${direct} replies in this folder · ${total} items including everything inside`
+        : `${direct} replies in this folder`
+      : total > direct
+        ? `${direct} رد في المجلد ده · ${total} عنصر بكل اللي جواه`
+        : `${direct} رد في المجلد ده`;
+  };
 
   /* Jump into a subfolder from the main area: it becomes the
      selected folder, and its whole ancestor chain opens in the
@@ -7317,7 +7380,7 @@ function Workspace({
         const hay = `${n.title} ${n.tags} ${n.folder} ${n.body}`;
         return { s, score: searchScore(s, searchQ), anyWord: words.some((w) => hay.includes(w)) };
       })
-      .filter((x) => x.score >= 0 || x.anyWord)
+      .filter((x) => x.score > 0 || x.anyWord)
       .sort((a, b) => b.score - a.score || b.s.usageCount - a.s.usageCount)
       .slice(0, 5)
       .map((x) => x.s);
@@ -8081,12 +8144,12 @@ function Workspace({
               with the mouse wheel and by dragging (see the
               pill-row scroll logic by folderPills); the two fades
               mark the sides that still have folders past the edge. */}
-          <div className="relative -mx-4 mt-3 sm:-mx-6 lg:-mx-8">
+          <div className="relative mt-3">
             <div
               id="folder-pill-row"
               ref={pillRowRef}
               data-hover-autoscroll
-              className="no-scrollbar -mb-9 flex cursor-grab select-none gap-1.5 overflow-x-auto px-4 pb-11 active:cursor-grabbing sm:px-6 lg:px-8"
+              className="no-scrollbar -mb-9 flex cursor-grab select-none gap-1.5 overflow-x-auto pb-11 active:cursor-grabbing"
               role="group"
               aria-label={t("مجلدات الردود")}
               onPointerDown={onPillRowPointerDown}
@@ -8495,21 +8558,18 @@ function Workspace({
                   )}
                 </h2>
                 <p className="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">
-                  {activeFolder.description ??
-                    (lang === "en"
-                      ? `${(folderShortcuts.get(activeFolder.id) ?? []).length} replies in this folder · ${descendantCount(activeFolder.id)} items including everything inside`
-                      : `${(folderShortcuts.get(activeFolder.id) ?? []).length} رد في المجلد ده · ${descendantCount(activeFolder.id)} عنصر بكل اللي جواه`)}
+                  {activeFolder.description ?? folderCountLine(activeFolder.id)}
                 </p>
                 {activeFolder.description && (
                   <p className="text-xs text-[var(--faint)]">
-                    {lang === "en"
-                      ? `${(folderShortcuts.get(activeFolder.id) ?? []).length} replies in this folder · ${descendantCount(activeFolder.id)} items including everything inside`
-                      : `${(folderShortcuts.get(activeFolder.id) ?? []).length} رد في المجلد ده · ${descendantCount(activeFolder.id)} عنصر بكل اللي جواه`}
+                    {folderCountLine(activeFolder.id)}
                   </p>
                 )}
               </div>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
+            {/* Polish (2026-12-01): one scrollable row — «تصدير المجلد»
+                used to orphan alone on row two. */}
+            <div className="mt-4 flex flex-nowrap gap-2 overflow-x-auto pb-0.5 [&>*]:shrink-0">
               <button
                 type="button"
                 aria-label={lang === "en" ? `Add a new reply in folder ${activeFolder.name}` : `إضافة رد جديد في مجلد ${activeFolder.name}`}
@@ -9558,7 +9618,7 @@ function Workspace({
           item={editor.item}
           folders={folders}
           folderCounts={folderReplyCounts}
-          takenTriggers={takenTriggersById.get(editor.item?.id ?? -1) ?? []}
+          takenTriggers={takenTriggersById.get(editor.item?.id ?? -1) ?? EMPTY_TRIGGERS}
           initialFolderId={editor.presetFolderId}
           initialTitle={editor.presetTitle}
 
@@ -9750,7 +9810,7 @@ function Workspace({
           onSaveTrigger={async (s, trigger) => {
             await updateTriggerMut.mutateAsync({ s, trigger });
           }}
-          takenTriggers={takenTriggersById.get(detailFresh.id) ?? []}
+          takenTriggers={takenTriggersById.get(detailFresh.id) ?? EMPTY_TRIGGERS}
         />
       )}
       {resetUsageOpen && (
@@ -13008,7 +13068,7 @@ export const ShortcutCard = memo(function ShortcutCard({
       {/* Attached image: a 16:9 thumb above the body — tap
           opens the full preview. Compact rows get only the small
           badge beside the title. */}
-      {item.media && (
+      {item.media?.blobUrl && (
         <div className="mt-3">
           <ReplyMediaThumb media={item.media} title={item.title} onOpen={() => onPreview(item)} />
         </div>
@@ -13139,11 +13199,14 @@ export function RichTextEditor({
   };
 
   const toolBtn =
-    "lux-btn lux-row flex items-center gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)]";
+    "lux-btn lux-row flex shrink-0 items-center gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)]";
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="أدوات تنسيق الرد">
+      {/* Polish (2026-12-01): one scrollable row — «معاينة» used to
+          wrap alone onto a second row. The formatting buttons stay
+          put (shrink-0) and «معاينة» sits at the far end. */}
+      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5" role="toolbar" aria-label="أدوات تنسيق الرد">
         <button type="button" aria-label="نص عريض" data-tip="عريض بصيغة واتساب — بيظهر منسق لما يتلصق هناك" onClick={() => wrapSelection("*", "*", "نص عريض")} className={toolBtn}>
           <Icon d={I.bold} size={16} />
           عريض
@@ -13170,15 +13233,17 @@ export function RichTextEditor({
           data-tip={showPreview ? "إخفاء معاينة التنسيق" : "معاينة الرد بالتنسيق قبل الحفظ"}
           aria-pressed={showPreview}
           onClick={() => setShowPreview((v) => !v)}
-          className={`${toolBtn} ${showPreview ? "border-[var(--accent)] text-[var(--accent)]" : ""}`}
+          className={`${toolBtn} ms-auto ${showPreview ? "border-[var(--accent)] text-[var(--accent)]" : ""}`}
         >
           <Icon d={I.eye} size={16} />
           معاينة
         </button>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className="flex items-center gap-1 text-xs font-bold text-[var(--dim)]">
+      {/* Polish (2026-12-01): one scrollable row — the variable
+          chips used to wrap with a single orphan on line two. */}
+      <div className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+        <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-[var(--dim)]">
           <Icon d={I.braces} size={16} />
           متغيرات ديناميكية:
         </span>
@@ -13189,7 +13254,7 @@ export function RichTextEditor({
             aria-label={`إدراج متغير ${v.label}`}
             data-tip={v.tip}
             onClick={() => insertAtCursor(v.token)}
-            className="lux-btn rounded-[4px] bg-[var(--cyan-soft)] px-2 py-1 font-mono text-xs font-bold text-[var(--cyan)] hover:brightness-110"
+            className="lux-btn shrink-0 rounded-[4px] bg-[var(--cyan-soft)] px-2 py-1 font-mono text-xs font-bold text-[var(--cyan)] hover:brightness-110"
           >
             {v.token}
           </button>
@@ -13519,6 +13584,14 @@ function FloatingFolderPanel({
   children: ReactNode;
 }) {
   const [style, setStyle] = useState<React.CSSProperties | null>(null);
+  /* Polish (2026-12-01): measure() used to run getBoundingClientRect
+     + offsetHeight + setStyle on EVERY scroll event (capture phase)
+     while the popup was open — a forced layout plus a React state
+     write per scroll event. Now it runs at most once per animation
+     frame, and setStyle only fires when the computed position
+     actually changed. */
+  const panelStyleRef = useRef<React.CSSProperties | null>(null);
+  const panelRafRef = useRef(0);
   useLayoutEffect(() => {
     const measure = () => {
       const anchor = anchorRef.current;
@@ -13536,14 +13609,27 @@ function FloatingFolderPanel({
         below + h <= window.innerHeight - 8 || a.top - 6 - h < 8
           ? Math.min(below, Math.max(8, window.innerHeight - h - 8))
           : a.top - 6 - h;
-      setStyle({ position: "fixed", top, left, width: w, visibility: "visible" });
+      const next = { position: "fixed", top, left, width: w, visibility: "visible" } as React.CSSProperties;
+      const prev = panelStyleRef.current;
+      if (!prev || prev.top !== next.top || prev.left !== next.left || prev.width !== next.width) {
+        panelStyleRef.current = next;
+        setStyle(next);
+      }
+    };
+    const measureThrottled = () => {
+      if (panelRafRef.current) return;
+      panelRafRef.current = requestAnimationFrame(() => {
+        panelRafRef.current = 0;
+        measure();
+      });
     };
     measure();
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measureThrottled);
+    window.addEventListener("scroll", measureThrottled, true);
     return () => {
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measureThrottled);
+      window.removeEventListener("scroll", measureThrottled, true);
+      if (panelRafRef.current) cancelAnimationFrame(panelRafRef.current);
     };
   }, [anchorRef, panelRef, width]);
   return createPortal(
@@ -14235,7 +14321,7 @@ function SearchTriggerPreview({
                 </p>
                 {/* Attached image, between title and body —
                     same stage as the body, so they reveal together. */}
-                {best.media && (
+                {best.media?.blobUrl && (
                   <div className="trig-stage trig-stage-3 mt-2.5">
                     <ReplyMediaBlock media={best.media} title={best.title} compact />
                   </div>
@@ -14659,7 +14745,11 @@ function MyShortcutsCard({
       aria-label={t("كارت اختصاراتك")}
       className="animate-card-in overflow-hidden rounded-[var(--radius)] border border-[var(--border)] glass-panel"
     >
-      <div className="flex items-center gap-2 px-4 py-3">
+      {/* Polish (2026-12-01): stack the header below `sm` — at 390px
+          the title + copy-all button squeezed one row and the title
+          truncated to «كارت اخ…». The copy-all button goes full
+          width on mobile. */}
+      <div className="flex flex-col items-stretch gap-2 px-4 py-3 sm:flex-row sm:items-center">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -14704,7 +14794,7 @@ function MyShortcutsCard({
           aria-busy={copying}
           disabled={items.length === 0 || copying}
           onClick={() => void copyAll()}
-          className={`btn-lux flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-bold disabled:opacity-60 ${copied ? "btn-lux-success copy-success" : ""}`}
+          className={`btn-lux flex w-full shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-bold disabled:opacity-60 sm:w-auto ${copied ? "btn-lux-success copy-success" : ""}`}
         >
           {copying ? (
             <>
@@ -15631,7 +15721,7 @@ function ShortcutsView({
               </h3>
               <ul className="flex flex-col gap-2">
                 {g.items.map((s) => (
-                  <TriggerRow key={s.id} s={s} onCopy={onCopy} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggersById.get(s.id) ?? []} />
+                  <TriggerRow key={s.id} s={s} onCopy={onCopy} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggersById.get(s.id) ?? EMPTY_TRIGGERS} />
                 ))}
               </ul>
             </section>
@@ -15653,7 +15743,7 @@ function ShortcutsView({
               </p>
               <ul className="flex flex-col gap-2">
                 {withoutTrigger.map((s) => (
-                  <TriggerRow key={s.id} s={s} onCopy={onCopy} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggersById.get(s.id) ?? []} highlight={flashId === s.id} />
+                  <TriggerRow key={s.id} s={s} onCopy={onCopy} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggersById.get(s.id) ?? EMPTY_TRIGGERS} highlight={flashId === s.id} />
                 ))}
               </ul>
             </section>
