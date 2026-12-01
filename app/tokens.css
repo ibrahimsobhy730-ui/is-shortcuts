@@ -5480,6 +5480,20 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
 [dir="ltr"] .pill-fade-end { background: linear-gradient(to left, var(--bg), transparent); }
 .pill-fade-on { opacity: 1; }
 
+/* ---- UI clarity bundle (2026-12-02): folder icons in the pill
+   row animate. The icon lifts on hover and pops once when its
+   pill becomes the active folder. Transform/opacity only — the
+   pill itself never moves, so the row's layout and scroll are
+   untouched. Disabled under prefers-reduced-motion. ---- */
+.pill-folder-icon { display: inline-flex; transition: transform .18s ease; }
+#folder-pill-row .lux-btn:hover .pill-folder-icon { transform: translateY(-2px) scale(1.18); }
+#folder-pill-row .lux-btn[aria-pressed="true"] .pill-folder-icon { animation: pill-icon-pop .35s ease; }
+@keyframes pill-icon-pop { 0% { transform: scale(.6); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .pill-folder-icon { transition: none; }
+  #folder-pill-row .lux-btn[aria-pressed="true"] .pill-folder-icon { animation: none; }
+}
+
 /* ---- Decisions (2026-12-01): the header language switcher
    hides below 360px — it is the least-used header control on a
    tiny screen and the site defaults to Arabic. Hiding it frees

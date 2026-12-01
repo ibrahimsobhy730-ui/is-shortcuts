@@ -3966,14 +3966,13 @@ function Workspace({
       else next.add(name);
       return next;
     });
-  /* البانر العلوي: أخف من قبل وقابل للإخفاء — الاختيار بيتحفظ */
-  const [heroHidden, setHeroHidden] = useState<boolean>(() => {
-    try { return localStorage.getItem("is-hero-hidden") === "1"; } catch { return false; }
-  });
-  const toggleHero = (hide: boolean) => {
-    setHeroHidden(hide);
-    try { localStorage.setItem("is-hero-hidden", hide ? "1" : "0"); } catch { /* ignore */ }
-  };
+  /* البانر العلوي: ظاهر دايمًا — زرار «إخفاء» اتشال (طلب المالك
+     2026-12-02: الاكستنشن لازم تبقى ظاهرة على طول). أي اختيار
+     إخفاء قديم متخزن بيتمسح عند أول تحميل، فالبانر يرجع يظهر
+     لكل اللي خفوه قبل كده. */
+  useEffect(() => {
+    try { localStorage.removeItem("is-hero-hidden"); } catch { /* ignore */ }
+  }, []);
   /* Response-system state: the selected reply whose details panel is
      open, the list density, whether an active search runs over the
      whole library or only the current folder, the folder whose
@@ -6504,9 +6503,9 @@ function Workspace({
               setTreeOpen((p) => ({ ...p, "g:library": true }));
               setCreatingIn({ parent: null });
             }}
-            className="lux-btn flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 py-1.5 text-[13px] font-semibold text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+            className="lux-btn flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] bg-[var(--accent)] px-4 py-2.5 text-[15px] font-bold text-[var(--accent-ink)] shadow-[var(--shadow-2)] hover:bg-[var(--accent-strong)]"
           >
-            <Icon d={FolderPlus} size={16} />
+            <Icon d={FolderPlus} size={20} />
             {t("مجلد جديد")}
           </button>
           <span className="flex-1" />
@@ -6680,6 +6679,13 @@ function Workspace({
         .sort((a, b) => rankOf(a) - rankOf(b) || a.localeCompare(b, "ar")),
     ];
   }, [categories, folderRank]);
+
+  /* Name → folder row, for the pill row's icons (UI clarity
+     bundle 2026-12-02): each pill shows its folder's own icon. */
+  const folderByName = useMemo(
+    () => new Map(folders.map((f) => [f.name, f])),
+    [folders],
+  );
 
   /* Folder pill row — mouse scroll (owner's 2026-12-01 order):
      the row is a horizontal strip with its scrollbar hidden by
@@ -8056,25 +8062,9 @@ function Workspace({
             search field (which IS the preview — typing a trigger
             grows it into the full reply + suggestions), the counter
             line beneath it, and a quiet extension link. The styling
-            lives in the .verse-hero rules in tokens.css, and
-            collapsing still folds the card into the slim search
-            strip below. */}
-        {heroHidden ? (
-        <section className="hero-strip animate-rise relative z-[31] mt-6 flex items-center justify-between gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5" aria-label={t("البانر مخفي")}>
-          <div className="min-w-0 flex-1">{searchBox(false)}</div>
-          <button
-            type="button"
-            aria-label={t("إظهار البانر")}
-            data-tip={t("إظهار كارت البحث من تاني")}
-            data-tip-pos="below"
-            onClick={() => toggleHero(false)}
-            className="lux-btn flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-2 text-[13px] font-bold text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-          >
-            <Icon d={I.eye} size={16} />
-            {t("إظهار البانر")}
-          </button>
-        </section>
-        ) : (
+            lives in the .verse-hero rules in tokens.css. The card
+            is always shown — the hide option was removed 2026-12-02
+            (owner: the extension must always be visible). */}
         <section className="verse-hero animate-rise relative z-[31] mt-6 flex flex-col items-center text-center lg:mt-7">
           {searchBox(true)}
           <p className="hero-counter mt-3">
@@ -8090,7 +8080,9 @@ function Workspace({
               a visitor notices it at first sight. The top-bar pill,
               the sidebar node and the auth-page line were removed;
               the extension page itself (video + ZIP + 6 steps) is
-              unchanged and opens from this button. */}
+              unchanged and opens from this button. Since 2026-12-02
+              the hero can no longer be hidden (owner: the extension
+              must always be visible), so there is no hide button. */}
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
             <span className="ext-banner-wrap">
               <button
@@ -8104,20 +8096,8 @@ function Workspace({
                 {t("أضف الاكستنشن")}
               </button>
             </span>
-            <button
-              type="button"
-              aria-label={t("إخفاء كارت البحث")}
-              data-tip={t("إخفاء كارت البحث — بيظهر مكانه شريط بحث صغير تقدر ترجعه منه")}
-              data-tip-pos="below"
-              onClick={() => toggleHero(true)}
-              className="lux-btn flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold text-[var(--faint)] hover:text-[var(--text)]"
-            >
-              <Icon d={I.eyeOff} size={16} />
-              {t("إخفاء")}
-            </button>
           </div>
         </section>
-        )}
 
         {/* Toolbar: add buttons, folder chips, sort views */}
         <section className="pt-6">
@@ -8157,7 +8137,9 @@ function Workspace({
               onPointerLeave={onPillRowPointerLeave}
               onClickCapture={onPillRowClickCapture}
             >
-            {folderPills.map((c) => (
+            {folderPills.map((c) => {
+              const pillFolder = c === "الكل" ? null : folderByName.get(c) ?? null;
+              return (
               <button
                 key={c}
                 type="button"
@@ -8170,6 +8152,15 @@ function Workspace({
                     : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
                 }`}
               >
+                <span className="pill-folder-icon" aria-hidden="true">
+                  {c === "الكل" ? (
+                    <Icon d={I.layers} size={16} />
+                  ) : pillFolder ? (
+                    <FolderGlyph folder={pillFolder} size={16} />
+                  ) : (
+                    <Icon d={Folder} size={16} />
+                  )}
+                </span>
                 {c === "الكل" ? t("الكل") : c}
                 <span
                   className={`rounded-full px-1.5 text-[11px] font-bold leading-5 ${
@@ -8181,7 +8172,8 @@ function Workspace({
                   {c === "الكل" ? shortcuts.length : (categoryCounts.get(c) ?? 0)}
                 </span>
               </button>
-            ))}
+              );
+            })}
             </div>
             <span aria-hidden="true" className={`pill-fade pill-fade-start${pillFade.start ? " pill-fade-on" : ""}`} />
             <span aria-hidden="true" className={`pill-fade pill-fade-end${pillFade.end ? " pill-fade-on" : ""}`} />
