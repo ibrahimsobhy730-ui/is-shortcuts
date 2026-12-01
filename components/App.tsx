@@ -6648,19 +6648,30 @@ function Workspace({
      design, so a mouse has to reach the folders past the edge
      another way: a vertical wheel over the row scrolls it
      sideways (RTL-aware — the strip reads right to left), and
-     dragging it scrolls too. A soft fade on the side(s) with more
+     dragging it scrolls too. Since 2026-12-01 ~23:00 EET the row
+     also auto-scrolls on edge hover: the mouse resting near the
+     edge where more folders hide scrolls there by itself (see
+     onPillRowPointerMove). A soft fade on the side(s) with more
      folders says more is there. A drag that moves never fires
      the pill under it (the click is swallowed); a plain tap
      still opens its folder. */
   const pillRowRef = useRef<HTMLDivElement | null>(null);
   const [pillFade, setPillFade] = useState({ start: false, end: false });
+  const pillFadeRef = useRef({ start: false, end: false });
   const pillSuppressClickRef = useRef(false);
   const updatePillFade = useCallback(() => {
     const el = pillRowRef.current;
     if (!el) return;
     const max = Math.max(0, el.scrollWidth - el.clientWidth);
     const pos = Math.abs(el.scrollLeft);
-    setPillFade({ start: pos > 1, end: pos < max - 1 });
+    const next = { start: pos > 1, end: pos < max - 1 };
+    /* A scroll event fires ~60×/s while the row moves; a new
+       object every time would re-render all 88 cards each frame.
+       Only set state when a fade actually flips. */
+    if (next.start !== pillFadeRef.current.start || next.end !== pillFadeRef.current.end) {
+      pillFadeRef.current = next;
+      setPillFade(next);
+    }
   }, []);
   useEffect(() => {
     const el = pillRowRef.current;
@@ -6690,6 +6701,7 @@ function Workspace({
     window.addEventListener("resize", updatePillFade);
     updatePillFade();
     return () => {
+      stopPillHoverScroll();
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("scroll", updatePillFade);
       window.removeEventListener("resize", updatePillFade);
@@ -6697,6 +6709,7 @@ function Workspace({
   }, [updatePillFade, folderPills]);
   const onPillRowPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType !== "mouse" || e.button !== 0) return;
+    stopPillHoverScroll(); // a drag takes over from the hover loop
     const el = pillRowRef.current;
     if (!el) return;
     const startX = e.clientX;
@@ -6728,6 +6741,84 @@ function Workspace({
       e.stopPropagation();
     }
   };
+
+  /* Folder pill row — edge-hover auto-scroll (owner's 2026-12-01
+     order): hovering the mouse near the edge where more folders
+     are hidden scrolls the row there by itself — no wheel, no
+     drag, no click. The pointer staying in the outer ~72px of the
+     row's visible area scrolls gently toward that side (faster
+     the closer to the edge), and stops the moment the pointer
+     leaves the zone, moves to the middle, or the row reaches its
+     end. A requestAnimationFrame loop carries the scroll while
+     the pointer sits still (content moves under a stationary
+     pointer, so no new pointermove fires). Mouse only — touch
+     has no hover — and it pauses while a drag is in progress
+     (buttons !== 0) and never runs under prefers-reduced-motion. */
+  const pillHoverRafRef = useRef(0);
+  const pillHoverVelRef = useRef(0); // px/s in scrollLeft units; 0 = stopped
+  const pillHoverLastRef = useRef(0); // rAF timestamp of the previous frame
+  const stopPillHoverScroll = useCallback(() => {
+    if (pillHoverRafRef.current) cancelAnimationFrame(pillHoverRafRef.current);
+    pillHoverRafRef.current = 0;
+    pillHoverVelRef.current = 0;
+  }, []);
+  const pillHoverStep = useCallback((now: number) => {
+    const el = pillRowRef.current;
+    if (!el) { pillHoverRafRef.current = 0; return; }
+    const vel = pillHoverVelRef.current;
+    if (vel === 0) { pillHoverRafRef.current = 0; return; }
+    /* Real elapsed time, so the speed is identical at 30, 60 and
+       120Hz (a fixed per-frame step would halve at 30fps and
+       double at 120Hz). Clamped so a tab-switch gap never jumps. */
+    const last = pillHoverLastRef.current;
+    const dt = Math.min(64, Math.max(0, now - last)) / 1000;
+    pillHoverLastRef.current = now;
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    if (max <= 0) { stopPillHoverScroll(); return; }
+    const rtl = getComputedStyle(el).direction === "rtl";
+    const lo = rtl ? -max : 0;
+    const hi = rtl ? 0 : max;
+    const next = Math.max(lo, Math.min(hi, el.scrollLeft + vel * dt));
+    el.scrollLeft = next;
+    if ((vel < 0 && next <= lo + 0.5) || (vel > 0 && next >= hi - 0.5)) {
+      stopPillHoverScroll();
+      return;
+    }
+    pillHoverRafRef.current = requestAnimationFrame(pillHoverStep);
+  }, [stopPillHoverScroll]);
+  const onPillRowPointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || e.buttons !== 0) { stopPillHoverScroll(); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const el = pillRowRef.current;
+    if (!el) return;
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    if (max <= 0) { stopPillHoverScroll(); return; }
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const ZONE = 72;
+    const MAX_SPEED = 420; // px/s at the very edge, easing to 0 at the zone's inner edge
+    const rtl = getComputedStyle(el).direction === "rtl";
+    const pos = Math.abs(el.scrollLeft);
+    const atStart = pos <= 0.5;
+    const atEnd = pos >= max - 0.5;
+    let vel = 0;
+    if (x < ZONE) {
+      /* Visual left edge: reveals what lies past the left edge —
+         the END folders in RTL, the START folders in LTR. Both
+         move scrollLeft down, so the sign is the same; only the
+         end-stop differs. */
+      if (rtl ? !atEnd : !atStart) vel = -MAX_SPEED * (1 - x / ZONE);
+    } else if (x > rect.width - ZONE) {
+      if (rtl ? !atStart : !atEnd) vel = MAX_SPEED * (1 - (rect.width - x) / ZONE);
+    }
+    if (vel === 0) { stopPillHoverScroll(); return; }
+    pillHoverVelRef.current = vel;
+    if (!pillHoverRafRef.current) {
+      pillHoverLastRef.current = performance.now();
+      pillHoverRafRef.current = requestAnimationFrame(pillHoverStep);
+    }
+  };
+  const onPillRowPointerLeave = () => stopPillHoverScroll();
 
   /* Card drag & drop in the main list: drag a card by its grip to
      reorder it inside its folder, or drop it on another card or a
@@ -7994,10 +8085,13 @@ function Workspace({
             <div
               id="folder-pill-row"
               ref={pillRowRef}
+              data-hover-autoscroll
               className="no-scrollbar -mb-9 flex cursor-grab select-none gap-1.5 overflow-x-auto px-4 pb-11 active:cursor-grabbing sm:px-6 lg:px-8"
               role="group"
               aria-label={t("مجلدات الردود")}
               onPointerDown={onPillRowPointerDown}
+              onPointerMove={onPillRowPointerMove}
+              onPointerLeave={onPillRowPointerLeave}
               onClickCapture={onPillRowClickCapture}
             >
             {folderPills.map((c) => (
