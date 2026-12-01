@@ -9334,7 +9334,7 @@ function Workspace({
                 </span>
               </span>
               <span dir="ltr" className="hidden shrink-0 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 font-mono text-[11px] font-bold text-[var(--dim)] sm:block">
-                v3.0.0 · Chrome · {lang === "en" ? "Free" : "مجاني"}
+                v3.1.0 · Chrome · {lang === "en" ? "Free" : "مجاني"}
               </span>
             </div>
           </div>

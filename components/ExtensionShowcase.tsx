@@ -70,7 +70,7 @@ export function ExtensionShowcase({ lang }: { lang: "ar" | "en" }) {
           <Download size={15} aria-hidden="true" />
           <span>{en ? "Download the extension" : "تحميل الاكستنشن"}</span>
           <span aria-hidden="true">·</span>
-          <span dir="ltr">v3.0.0</span>
+          <span dir="ltr">v3.1.0</span>
           <span aria-hidden="true">·</span>
           <span>{en ? "Free" : "مجاني"}</span>
           <span aria-hidden="true">·</span>
@@ -134,7 +134,7 @@ export function ExtensionShowcase({ lang }: { lang: "ar" | "en" }) {
         </span>
         <span className="min-w-0 flex-1 text-center">
           <span className="block text-[17px] font-extrabold leading-snug text-white" dir="ltr">
-            IS - Extension · v3.0.0
+            IS - Extension · v3.1.0
           </span>
           <span className="mt-0.5 block text-[13px] leading-relaxed text-white/70">
             {en
