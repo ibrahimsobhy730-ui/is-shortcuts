@@ -15,7 +15,6 @@ import { upload } from "@vercel/blob/client";
 import { api } from "../api";
 import { FIELDS } from "../fields.generated";
 import { classifyUploadError, uploadErrorMessage } from "../media-upload";
-import { MAX_IMAGES_PER_REPLY } from "../copy-media";
 import {
   checkBlobReachable,
   countedStream,
@@ -34,7 +33,6 @@ import {
   extractVariables,
   normalizeTriggerInput,
   suggestTriggers,
-  triggerCollisionHint,
   triggerError,
   useBodyScrollLock,
   useDialogFocus,
@@ -61,7 +59,6 @@ export function EditorModal({
   initialTitle,
   onClose,
   onSaved,
-  onCreateFolder,
 }: {
   token: string;
   userId: number;
@@ -78,9 +75,6 @@ export function EditorModal({
   initialTitle?: string;
   onClose: () => void;
   onSaved: () => void;
-  /* Opens the create-folder modal from the folder picker — the new
-     folder appears in the picker list live. */
-  onCreateFolder?: () => void;
 }) {
   const queryClient = useQueryClient();
   // Autosave: an unfinished NEW shortcut is kept as a draft on this
@@ -200,9 +194,6 @@ export function EditorModal({
   const [titleError, setTitleError] = useState<string | null>(null);
   const [bodyError, setBodyError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  /* شرح الاختصار الطويل يعيش في popover صغير جنب العنوان، مش
-     فقرة تحت الحقل — نفس النص كاملًا، بلا اختصار. */
-  const [showTrigInfo, setShowTrigInfo] = useState(false);
   const discardRef = useRef<HTMLDivElement>(null);
   /* The warning renders above the action row, possibly below the
      sheet's fold — bring it into view the moment it appears so the
@@ -363,33 +354,18 @@ export function EditorModal({
   };
 
   /* ---------- reply media ----------
-     Up to 3 images attached to THIS reply (existing replies only —
+     An image attached to THIS reply (existing replies only —
      a new reply has no id yet, so attach needs it saved first).
      IMAGES ONLY — video upload was cancelled by the owner
-     2026-11-26. The images are copied WITH the reply text in one
+     2026-11-26. The image is copied WITH the reply text in one
      clipboard write (see copy-media.ts).
      The file goes straight from the browser to Vercel Blob
      (upload() + the /api/media/upload token route); attachMedia
      then records the reference. Media is NOT part of
      buildPayload/autosave/draft — attach/remove are their own
-     mutations, so the editor's save/dirty logic never sees them.
-     Images are ordered by position (1–3); removing one deletes
-     only that image's Blob when nothing else references it. */
-  type MediaItem = Shortcut["media"][number];
-  const [mediaList, setMediaList] = useState<MediaItem[]>(item?.media ?? []);
+     mutations, so the editor's save/dirty logic never sees them. */
+  const [media, setMedia] = useState(item?.media ?? null);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  /* Round 5 fix — the «3 صور بالفعل» cap error used to stay
-     visible after an image was removed and the count dropped
-     below 3 (stale message, reported 2026-11-27). The cap error
-     is only true while the list is full, so it clears the moment
-     the count drops — any other error (upload failure, too big,
-     wrong type) is untouched and stays until the next attempt. */
-  const MEDIA_CAP_ERROR = "الرد ده فيه 3 صور بالفعل — امسح واحدة الأول";
-  useEffect(() => {
-    if (mediaList.length < MAX_IMAGES_PER_REPLY && mediaError === MEDIA_CAP_ERROR) {
-      setMediaError(null);
-    }
-  }, [mediaList.length, mediaError]);
   const [mediaUploading, setMediaUploading] = useState(false);
   const [mediaProgress, setMediaProgress] = useState(0);
   /* "Sent, waiting for the server": all bytes are read and handed
@@ -398,10 +374,8 @@ export function EditorModal({
      froze at 79% / 0% because the SDK suppresses the 100%
      callback until the response arrives). */
   const [mediaWaiting, setMediaWaiting] = useState(false);
-  /* Per-image removing state + per-image two-tap confirm, so
-     removing one image never touches the others. */
-  const [removingIds, setRemovingIds] = useState<Set<number>>(new Set());
-  const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
+  const [mediaRemoving, setMediaRemoving] = useState(false);
+  const [confirmRemoveMedia, setConfirmRemoveMedia] = useState(false);
   /* True when the server said Blob storage is not connected yet
      (503 «التخزين مش متظبط…») — attach stays disabled with that
      exact hint until the store exists. */
@@ -447,13 +421,6 @@ export function EditorModal({
     if (!item) return;
     setMediaError(null);
     setMediaStorageDown(false);
-    /* The cap is enforced here (instant feedback) AND server-side
-       in attachMedia (the truth) — a 4th image is refused either
-       way. */
-    if (mediaList.length >= MAX_IMAGES_PER_REPLY) {
-      setMediaError(MEDIA_CAP_ERROR);
-      return;
-    }
     /* Stage tracking (2026-11-26): every failure names the stage
        it died in — «المرحلة: الرفع المباشر» — so the next
        screenshot diagnoses the failure instead of showing one of
@@ -603,7 +570,7 @@ export function EditorModal({
         width,
         height,
       });
-      setMediaList((prev) => [...prev, saved.media]);
+      setMedia(saved.media);
       queryClient.invalidateQueries({ queryKey: ["shortcuts", token] });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "الرفع متمّش — حاول تاني";
@@ -646,25 +613,20 @@ export function EditorModal({
     }
   };
 
-  /* Removal deletes only THAT image's Blob (when no other reply
-     still references it) — hence the per-image confirm step. The
-     other images on this reply are untouched. */
-  const removeMediaFile = async (mediaId: number) => {
-    if (!item) return;
-    setRemovingIds((prev) => new Set(prev).add(mediaId));
+  /* Removal deletes the Blob object too (when no other reply
+     still references it) — hence the confirm step. */
+  const removeMediaFile = async () => {
+    if (!item || !media) return;
+    setMediaRemoving(true);
     try {
-      await api.removeMedia({ token, shortcutId: item.id, mediaId });
-      setMediaList((prev) => prev.filter((m) => m.id !== mediaId));
-      setConfirmRemoveId(null);
+      await api.removeMedia({ token, shortcutId: item.id });
+      setMedia(null);
+      setConfirmRemoveMedia(false);
       queryClient.invalidateQueries({ queryKey: ["shortcuts", token] });
     } catch (e) {
       setMediaError(e instanceof Error ? e.message : "المسح متمّش — حاول تاني");
     } finally {
-      setRemovingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(mediaId);
-        return next;
-      });
+      setMediaRemoving(false);
     }
   };
 
@@ -694,14 +656,14 @@ export function EditorModal({
   );
 
   return (
-    <div className="legend-sheet-wrap animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim)] sm:items-center" role="dialog" aria-modal="true" aria-label={item ? "تعديل رد" : "رد جديد"}
+    <div className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim)] backdrop-blur-[2px] sm:items-center" role="dialog" aria-modal="true" aria-label={item ? "تعديل رد" : "رد جديد"}
       ref={dialogRef}
       onClick={(e) => {
         if (e.target === e.currentTarget) attemptClose();
       }}
     >
       <div
-        className="legend-sheet animate-sheet elev-pop flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[var(--radius)] glass-panel sm:rounded-[var(--radius)]"
+        className="animate-sheet elev-pop flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[var(--radius)] glass-panel sm:rounded-[var(--radius)]"
       >
         <div className="flex items-center justify-between px-5 pt-5">
           <h2 className="flex items-center gap-2.5 text-xl font-semibold">
@@ -715,22 +677,6 @@ export function EditorModal({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
-          {/* LEGENDARY — live preview on top: exactly what the
-              finished card looks like in the grid; typing updates
-              it live. */}
-          <div className="legend-live-preview mt-5">
-            <p className="legend-live-preview-label">معاينة حية — شكل الرد النهائي</p>
-            <div className="legend-live-preview-card">
-              {trigger.trim() && (
-                <span dir="auto" className="legend-keycap legend-keycap-sm">{trigger.trim()}</span>
-              )}
-              <p className="legend-live-preview-title">{title.trim() || "اسم الرد…"}</p>
-              {mediaList.length > 0 && (
-                <ReplyMediaBlock media={mediaList} title={title} compact />
-              )}
-              <p className="legend-live-preview-body">{body.trim() || "نص الرد…"}</p>
-            </div>
-          </div>
           {/* A new reply starts blank — title, trigger, body. No
               invented drafts. */}
           {!item && (draftSaved || draft) && (
@@ -759,37 +705,7 @@ export function EditorModal({
               {/* The trigger sits directly under the title — the
                   reply's name, then its shortcut, then its text. */}
               <div className="block">
-                {labelWithIcon(
-                  I.shortcut,
-                  <>
-                    الاختصار داخل الموقع (اختياري)
-                    <span className="relative">
-                      <button
-                        type="button"
-                        aria-label="شرح الاختصار داخل الموقع"
-                        aria-expanded={showTrigInfo}
-                        onClick={() => setShowTrigInfo((v) => !v)}
-                        className="lux-btn flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                      >
-                        <Icon d={I.info} size={13} />
-                      </button>
-                      {showTrigInfo && (
-                        <span className="pop-glass absolute start-0 top-full z-30 mt-1.5 w-72 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-elevated)] p-3 text-xs font-normal leading-relaxed text-[var(--dim)] shadow-[var(--shadow-pop)]">
-                          النص اللي بتكتبه في بحث الموقع أو في «شريط الاختصارات» عشان تلاقي الرد ده على طول — أي نص ينفع: عربي أو إنجليزي أو رموز، المهم ما يتكررش مع اختصار تاني عندك. بيتحفظ زي ما كتبته بالظبط.
-                        </span>
-                      )}
-                    </span>
-                  </>,
-                )}
-                {showTrigInfo && (
-                  <button
-                    type="button"
-                    aria-hidden="true"
-                    tabIndex={-1}
-                    onClick={() => setShowTrigInfo(false)}
-                    className="fixed inset-0 z-20 cursor-default"
-                  />
-                )}
+                {labelWithIcon(I.shortcut, "الاختصار داخل الموقع (اختياري)")}
                 <input
                   aria-label="الاختصار داخل الموقع"
                   dir="auto"
@@ -798,32 +714,26 @@ export function EditorModal({
                   placeholder="اكتب أي نص…"
                   className={`${field} text-start`}
                 />
+                <span className="mt-1 block text-xs text-[var(--dim)]">
+                  النص اللي بتكتبه في بحث الموقع أو في «شريط الاختصارات» عشان تلاقي الرد ده على طول — أي نص ينفع: عربي أو إنجليزي أو رموز، المهم ما يتكررش مع اختصار تاني عندك. بيتحفظ زي ما كتبته بالظبط.
+                </span>
                 {triggerError(trigger, takenTriggers) && (
                   <span role="alert" className="mt-1 block text-xs font-semibold text-[var(--danger)]">
                     {triggerError(trigger, takenTriggers)}
                   </span>
                 )}
-                {/* Prefix collision: a non-blocking warning, not an
-                    error — the typed text shares a prefix with an
-                    existing trigger, so it may confuse typing. */}
-                {!triggerError(trigger, takenTriggers) &&
-                  triggerCollisionHint(trigger, takenTriggers) && (
-                    <span className="mt-1 block text-xs font-semibold leading-relaxed text-[var(--warning)]">
-                      {triggerCollisionHint(trigger, takenTriggers)}
-                    </span>
-                  )}
                 {triggerSuggestions.length > 0 && (
                   <span className="mt-2 block">
-                    <span className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                      <span className="shrink-0 text-[12px] font-bold text-[var(--faint)]">
-                        اقتراحات:
-                      </span>
+                    <span className="mb-1 block text-[11.5px] font-bold text-[var(--faint)]">
+                      اقتراحات جاهزة — دوس على أي واحدة:
+                    </span>
+                    <span className="flex flex-wrap gap-1.5">
                       {triggerSuggestions.map((sug) => (
                         <button
                           key={sug}
                           type="button"
                           onClick={() => setTrigger(sug)}
-                          className="lux-btn shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-bold text-[var(--accent-strong)] hover:border-[var(--accent)]"
+                          className="lux-btn rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-bold text-[var(--accent-strong)] hover:border-[var(--accent)]"
                         >
                           <span dir="auto">{sug}</span>
                         </button>
@@ -841,13 +751,13 @@ export function EditorModal({
                 </span>
                 <RichTextEditor value={body} onChange={setBody} />
                 {extractVariables(body).length > 0 && (
-                  <p className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--dim)]">
-                    <span className="editor-label-icon shrink-0">
+                  <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--dim)]">
+                    <span className="editor-label-icon">
                       <Icon d={I.braces} size={14} />
                     </span>
-                    <span className="shrink-0">متغيرات هتتملى وقت النسخ:</span>
+                    متغيرات هتتملى وقت النسخ:
                     {extractVariables(body).map((v) => (
-                      <span key={v} className="shrink-0 rounded-full bg-[var(--gold-soft)] px-2 py-0.5 font-bold text-[var(--gold-bright)]">
+                      <span key={v} className="rounded-full bg-[var(--gold-soft)] px-2 py-0.5 font-bold text-[var(--gold-bright)]">
                         {v}
                       </span>
                     ))}
@@ -871,77 +781,51 @@ export function EditorModal({
                 <p role="alert" className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-3 text-[13px] font-bold leading-relaxed text-[var(--dim)]">
                   التخزين مش متظبط على السيرفر — الصور مش متاحة دلوقتي
                 </p>
-              ) : (
+              ) : media ? (
                 <>
-                  {mediaList.length > 0 && (
-                    <>
-                      <ReplyMediaBlock media={mediaList} title={title || item.title} />
-                      {/* Thumbnails with per-image remove: each image
-                          is its own tile — removing one deletes only
-                          that file (when nothing else references it);
-                          the counter on each tile is its position. */}
-                      <div className="flex flex-wrap gap-2">
-                        {mediaList.map((m, i) => {
-                          const removing = removingIds.has(m.id);
-                          const confirming = confirmRemoveId === m.id;
-                          return (
-                            <div
-                              key={m.id}
-                              className="relative overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--surface-alt)] shadow-[var(--shadow-1)]"
-                            >
-                              <img
-                                src={m.blobUrl}
-                                alt={`صورة ${i + 1} من ${mediaList.length}`}
-                                className="h-16 w-16 object-cover"
-                              />
-                              <span className="absolute bottom-1 start-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                                {i + 1}/{mediaList.length}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={mediaUploading || removing}
-                                aria-label={confirming ? `تأكيد مسح صورة ${i + 1}` : `مسح صورة ${i + 1}`}
-                                data-tip={confirming ? "دوس تاني لتأكيد مسح الصورة دي بس" : "مسح الصورة دي بس — باقي الصور مش هتتلمس"}
-                                onClick={() => {
-                                  if (confirming) void removeMediaFile(m.id);
-                                  else {
-                                    setConfirmRemoveId(m.id);
-                                    window.setTimeout(
-                                      () => setConfirmRemoveId((cur) => (cur === m.id ? null : cur)),
-                                      3000,
-                                    );
-                                  }
-                                }}
-                                className={`absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-white shadow disabled:opacity-60 ${confirming ? "bg-[var(--danger)]" : "bg-black/55 hover:bg-[var(--danger)]"}`}
-                              >
-                                {removing ? (
-                                  <span className="spinner" aria-hidden="true" />
-                                ) : (
-                                  <Icon d={I.x} size={13} />
-                                )}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
+                  <ReplyMediaBlock media={media} title={title || item.title} />
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={mediaUploading || mediaList.length >= MAX_IMAGES_PER_REPLY}
+                      disabled={mediaUploading || mediaRemoving}
                       onClick={() => imageInputRef.current?.click()}
-                      className={`lux-btn flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-bold disabled:opacity-60 ${mediaList.length === 0 ? "bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--text)]"}`}
+                      className="lux-btn flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)] disabled:opacity-60"
                     >
                       <Icon d={I.image} size={15} />
-                      {mediaList.length === 0 ? "أضف صورة" : "أضف صورة تانية"}
+                      استبدال بصورة
                     </button>
-                    <span className="text-[12px] font-bold text-[var(--faint)]">
-                      {mediaList.length} من {MAX_IMAGES_PER_REPLY} صور
-                    </span>
+                    <button
+                      type="button"
+                      disabled={mediaUploading || mediaRemoving}
+                      onClick={() => {
+                        if (confirmRemoveMedia) void removeMediaFile();
+                        else {
+                          setConfirmRemoveMedia(true);
+                          window.setTimeout(() => setConfirmRemoveMedia(false), 3000);
+                        }
+                      }}
+                      className={`lux-btn flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-bold disabled:opacity-60 ${confirmRemoveMedia ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--danger)]"}`}
+                    >
+                      <Icon d={I.trash} size={15} />
+                      {mediaRemoving ? "بيتمسح…" : confirmRemoveMedia ? "متأكد؟ الملف هيتمسح من التخزين" : "مسح الوسائط"}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={mediaUploading}
+                      onClick={() => imageInputRef.current?.click()}
+                      className="lux-btn flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-[13px] font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] disabled:opacity-60"
+                    >
+                      <Icon d={I.image} size={15} />
+                      أضف صورة
+                    </button>
                   </div>
                   <p className="text-xs leading-relaxed text-[var(--dim)]">
-                    لحد 3 صور في الرد الواحد — JPG أو PNG أو WebP لحد 8 ميجا للصورة (بتتصغّر لـ 1600px قبل الرفع). الـ GIF مش مدعوم دلوقتي. الصور بتتنسخ مع النص في نسخة واحدة.
+                    صورة JPG أو PNG أو WebP لحد 8 ميجا (بتتصغّر لـ 1600px قبل الرفع). الـ GIF مش مدعوم دلوقتي. الصورة بتتنسخ مع النص في نسخة واحدة.
                   </p>
                 </>
               )}
@@ -989,7 +873,6 @@ export function EditorModal({
                   counts={folderCounts}
                   value={folderId}
                   onChange={setFolderId}
-                  onCreateFolder={onCreateFolder}
                 />
                 <span className="mt-1 block text-xs text-[var(--dim)]">
                   الرد هيظهر جوه المجلد ده في مكتبتك — اختار مكانه المناسب من كل مجلداتك.

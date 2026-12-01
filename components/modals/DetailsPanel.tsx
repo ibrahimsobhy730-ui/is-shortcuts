@@ -42,7 +42,6 @@ export function DetailsPanel({
   onDelete,
   onMove,
   onSaveTrigger,
-  onCreateFolder,
   takenTriggers = [],
 }: {
   item: Shortcut;
@@ -57,8 +56,6 @@ export function DetailsPanel({
   onDelete: () => void;
   onMove: (folderId: number | null) => void;
   onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
-  /* Opens the create-folder modal from the move menu. */
-  onCreateFolder?: () => void;
   /* The user's OTHER triggers — the client-side duplicate check
      inside the trigger pill. */
   takenTriggers?: string[];
@@ -114,16 +111,9 @@ export function DetailsPanel({
   /* Click-outside dismissal: pressing anywhere outside the panel
      closes it — the default close for a floating layer. Presses
      inside the panel (buttons, the move-to select) never close it,
-     and the press that opened it lands before it mounts. The
-     move-to menu and the trigger editor float in a portal OUTSIDE
-     the panel's subtree, so a press inside one is still a press
-     inside the panel's work — without this guard, picking a folder
-     in the move menu closed the panel on pointerdown and the move
-     never happened. */
+     and the press that opened it lands before it mounts. */
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.("[data-floating-panel]")) return;
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) onClose();
     };
     document.addEventListener("pointerdown", onDown);
@@ -172,7 +162,7 @@ export function DetailsPanel({
       </div>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[12px] font-semibold text-[var(--faint)]">{item.category}</p>
+          <p className="text-[11px] font-semibold text-[var(--faint)]">{item.category}</p>
           <h2 className="mt-0.5 text-lg font-bold leading-snug">{item.title}</h2>
         </div>
         <button
@@ -187,63 +177,49 @@ export function DetailsPanel({
         </button>
       </div>
 
-      <dl className="mt-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-[13px] shadow-[var(--shadow-1)]">
-        <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-          <dt className="shrink-0 font-semibold text-[var(--faint)]">المجلد</dt>
-          <dd className="text-end font-semibold">{folderPath}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-          <dt className="shrink-0 font-semibold text-[var(--faint)]">الحالة</dt>
-          <dd className="text-end font-semibold">
-            {[
-              item.pinned ? "مثبّت في الأعلى" : null,
-              item.favorite ? "في المفضلة" : null,
-            ]
-              .filter(Boolean)
-              .join(" · ") || "عادي"}
-          </dd>
-        </div>
+      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[13px]">
+        <dt className="font-semibold text-[var(--faint)]">المجلد</dt>
+        <dd className="font-semibold">{folderPath}</dd>
+        <dt className="font-semibold text-[var(--faint)]">الحالة</dt>
+        <dd className="font-semibold">
+          {[
+            item.pinned ? "مثبّت في الأعلى" : null,
+            item.favorite ? "في المفضلة" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "عادي"}
+        </dd>
         {item.extShortcut && (
-          <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-            <dt className="shrink-0 font-semibold text-[var(--faint)]">الاختصار الخارجي</dt>
+          <>
+            <dt className="font-semibold text-[var(--faint)]">الاختصار الخارجي</dt>
             <dd className="font-semibold">
               <span dir="ltr" className="font-mono">{item.extShortcut}</span>
             </dd>
-          </div>
+          </>
         )}
-        <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-          <dt className="shrink-0 font-semibold text-[var(--faint)]">الاختصار</dt>
-          <dd className="font-semibold">
-            <TriggerIcon item={item} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggers} size="full" />
-          </dd>
-        </div>
+        <dt className="font-semibold text-[var(--faint)]">الاختصار</dt>
+        <dd className="font-semibold">
+          <TriggerIcon item={item} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggers} size="full" />
+        </dd>
         {item.source && (
-          <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-            <dt className="shrink-0 font-semibold text-[var(--faint)]">المصدر</dt>
+          <>
+            <dt className="font-semibold text-[var(--faint)]">المصدر</dt>
             <dd className="font-semibold">
               <span className="flex items-center gap-1.5">
                 <SourceMark source={item.source} size={15} />
                 <span dir="ltr">{item.source}</span>
               </span>
             </dd>
-          </div>
+          </>
         )}
-        <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-          <dt className="shrink-0 font-semibold text-[var(--faint)]">مرات النسخ</dt>
-          <dd>{item.usageCount} مرة</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-          <dt className="shrink-0 font-semibold text-[var(--faint)]">آخر استخدام</dt>
-          <dd className="text-end">{fmt(item.lastUsedAt)}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-          <dt className="shrink-0 font-semibold text-[var(--faint)]">اتعمل</dt>
-          <dd className="text-end">{fmt(item.createdAt)}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
-          <dt className="shrink-0 font-semibold text-[var(--faint)]">آخر تعديل</dt>
-          <dd className="text-end">{fmt(item.updatedAt)}</dd>
-        </div>
+        <dt className="font-semibold text-[var(--faint)]">مرات النسخ</dt>
+        <dd>{item.usageCount} مرة</dd>
+        <dt className="font-semibold text-[var(--faint)]">آخر استخدام</dt>
+        <dd>{fmt(item.lastUsedAt)}</dd>
+        <dt className="font-semibold text-[var(--faint)]">اتعمل</dt>
+        <dd>{fmt(item.createdAt)}</dd>
+        <dt className="font-semibold text-[var(--faint)]">آخر تعديل</dt>
+        <dd>{fmt(item.updatedAt)}</dd>
       </dl>
 
       {tags.length > 0 && (
@@ -266,7 +242,7 @@ export function DetailsPanel({
       </div>
 
       {/* Attached image, full block: image + meta + download. */}
-      {item.media.length > 0 && (
+      {item.media && (
         <div className="mt-3">
           <ReplyMediaBlock media={item.media} title={item.title} />
         </div>
@@ -386,7 +362,6 @@ export function DetailsPanel({
           onMove={onMove}
           variant="field"
           subject={item.title}
-          onCreateFolder={onCreateFolder}
         />
       </div>
     </div>
