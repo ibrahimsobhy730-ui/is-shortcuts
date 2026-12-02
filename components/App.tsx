@@ -12856,23 +12856,6 @@ export const ShortcutCard = memo(function ShortcutCard({
                 the title button (a button cannot hold a button) — so
                 its tap opens its own editor instead of the details. */}
             <TriggerIcon item={item} onSaveTrigger={onSaveTrigger} takenTriggers={takenTriggers} size="compact" />
-            {/* External shortcut — a distinct chip beside the trigger
-                pill (link mark, square corners, accent-soft wash):
-                the trigger pill keeps its bolt + sheen, so the two
-                never read as the same thing. Shown only when set. */}
-            {item.extShortcut && (
-              <span
-                dir="ltr"
-                data-tip={lang === "en" ? "External shortcut" : "اختصار خارجي"}
-                aria-label={lang === "en" ? `External shortcut ${item.extShortcut}` : `اختصار خارجي ${item.extShortcut}`}
-                className="flex h-6 max-w-32 shrink-0 items-center gap-1 overflow-hidden rounded-[8px] bg-[var(--accent-soft)] px-1.5 font-mono text-[11px] font-bold text-[var(--accent-strong)]"
-              >
-                <span className="flex shrink-0">
-                  <Icon d={I.link} size={11} />
-                </span>
-                <span className="min-w-0 truncate">{item.extShortcut}</span>
-              </span>
-            )}
             {/* Bulk-select checkbox (Decisions 2026-12-01, ported
                 from the live STEP 1 fix): always visible, so bulk
                 selection has an entry point on the card itself. */}
@@ -13114,20 +13097,6 @@ export const ShortcutCard = memo(function ShortcutCard({
               and the title to one, so the whole row is one neat,
               aligned line. */}
           <div className={density === "grid" ? "mt-auto" : undefined}>
-            {/* External shortcut — its own row above the quiet meta
-                line, so it reads at a glance without breaking the
-                meta line's no-chips rule. Shown only when set. */}
-            {item.extShortcut && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--faint)]">
-                  <Icon d={I.link} size={13} />
-                  {lang === "en" ? "External shortcut" : "اختصار خارجي"}
-                </span>
-                <span dir="ltr" className="rounded-[8px] bg-[var(--accent-soft)] px-2.5 py-1 font-mono text-[13px] font-bold text-[var(--accent-strong)]">
-                  {item.extShortcut}
-                </span>
-              </div>
-            )}
             <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-[var(--dim)]">
             <span className="font-bold">{item.category}</span>
             {tags.slice(0, 2).map((tg) => (

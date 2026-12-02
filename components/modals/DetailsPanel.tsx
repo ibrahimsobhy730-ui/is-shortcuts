@@ -196,7 +196,7 @@ export function DetailsPanel({
           <>
             <dt className="font-semibold text-[var(--faint)]">الاختصار الخارجي</dt>
             <dd className="font-semibold">
-              <span dir="ltr" className="inline-block rounded-[8px] bg-[var(--accent-soft)] px-2.5 py-1 font-mono text-[13px] font-bold text-[var(--accent-strong)]">{item.extShortcut}</span>
+              <span dir="ltr" className="font-mono">{item.extShortcut}</span>
             </dd>
           </>
         )}
