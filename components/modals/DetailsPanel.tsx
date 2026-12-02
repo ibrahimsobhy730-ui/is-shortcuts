@@ -419,7 +419,7 @@ export function DetailsPanel({
         ) : versions === null ? (
           <p className="text-[12.5px] text-[var(--faint)]">بيحمّل النسخ…</p>
         ) : versions.length === 0 ? (
-          <p className="text-[12.5px] text-[var(--faint)]">لسه مفيش نسخ سابقة — أول نسخة هتتحفظ مع أول تعديل للرد</p>
+          <p className="text-[12.5px] text-[var(--faint)]">لسه مفيش نسخ سابقة — لما تعدّل الرد، النسخة القديمة هتتحفظ هنا وتقدر ترجّعها من زرار «استعادة»</p>
         ) : (
           <ul className="space-y-2">
             {versions.map((v) => (
@@ -438,6 +438,8 @@ export function DetailsPanel({
                   <button
                     type="button"
                     disabled={restoringId !== null}
+                    aria-label="استعادة النسخة دي"
+                    data-tip="رجّع الرد للنسخة دي"
                     onClick={async () => {
                       let token: string | null = null;
                       try {

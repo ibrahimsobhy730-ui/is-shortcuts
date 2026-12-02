@@ -289,6 +289,35 @@ export const replyVersions = pgTable("reply_versions", {
     .$defaultFn(() => new Date()),
 });
 
+/* In-site share notifications (2026-12-02): one row per share —
+   when user A shares a reply or a folder with user B, the share
+   action inserts a row for B (userId = the recipient, senderId =
+   A). NO email anywhere in this feature — the header bell is the
+   only delivery channel. The title is snapshotted so the
+   notification still reads correctly after the shared item is
+   renamed; itemId is the id of the COPY in the recipient's
+   library (the copied reply id, or the copied folder id), so the
+   client can navigate straight to it. readAt is null until the
+   recipient opens the notification. The table is created by
+   drizzle/0004_notifications.sql — setup-db.ts applies 0001 only,
+   so apply 0004 to Neon via the SQL Editor. */
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  senderId: integer("sender_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  itemId: integer("item_id").notNull(),
+  createdAt: ts("created_at")
+    .notNull()
+    .$defaultFn(() => new Date()),
+  readAt: ts("read_at"),
+});
+
 /* Reply media: one image attached to a reply (images only —
    video was cancelled by the owner 2026-11-26; the kind column
    stays, always "image"). The bytes

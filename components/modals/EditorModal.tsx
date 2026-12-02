@@ -987,7 +987,7 @@ export function EditorModal({
               ) : (
                 <>
                   <Icon d={I.circleCheck} size={14} />
-                  كل التعديلات محفوظة في المكتبة
+                  الرد محفوظ
                 </>
               )}
             </p>

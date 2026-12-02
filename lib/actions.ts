@@ -1735,6 +1735,41 @@ async function seedStarterLibraryForUser(
 
 /* ================= actions ================= */
 
+/* In-site share notifications (2026-12-02): one row in the
+   recipient's bell per share — reply or folder. No email anywhere
+   in this feature. The title is snapshotted at share time and
+   itemId is the id of the COPY in the recipient's library, so the
+   client can navigate straight to it. */
+async function insertNotification(
+  ctx: Ctx,
+  args: {
+    recipientId: number;
+    senderId: number;
+    kind: "reply" | "folder";
+    title: string;
+    itemId: number;
+  },
+): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  await db.insert(schema.notifications).values({
+    userId: args.recipientId,
+    senderId: args.senderId,
+    kind: args.kind,
+    title: args.title,
+    itemId: args.itemId,
+  });
+}
+
+const notificationShape = z.object({
+  id: z.number(),
+  kind: z.enum(["reply", "folder"]),
+  title: z.string(),
+  itemId: z.number(),
+  senderName: z.string(),
+  createdAt: z.string(),
+  readAt: z.string().nullable(),
+});
+
 export const Actions = {
   register: defineAction({
     description:
@@ -2934,13 +2969,26 @@ export const Actions = {
       id: z.number().int().positive(),
       email: z.string().trim().max(200),
     }),
-    response: z.object({ ok: z.literal(true), copied: z.number() }),
+    response: z.object({
+      ok: z.literal(true),
+      copied: z.number(),
+      recipientName: z.string(),
+    }),
     async handler(ctx, args) {
       const me = await requireUser(ctx, args.token);
       const src = await requireOwnedShortcut(ctx, me.id, args.id);
       const recipient = await requireRecipientByEmail(ctx, args.email);
-      await copyReplyToUser(ctx, src, recipient.id, null, src.category ?? "عام");
-      return { ok: true as const, copied: 1 };
+      const copiedId = await copyReplyToUser(ctx, src, recipient.id, null, src.category ?? "عام");
+      /* In-site notification (2026-12-02): the recipient's bell
+         gets one row — no email anywhere in this feature. */
+      await insertNotification(ctx, {
+        recipientId: recipient.id,
+        senderId: me.id,
+        kind: "reply",
+        title: src.title,
+        itemId: copiedId,
+      });
+      return { ok: true as const, copied: 1, recipientName: recipient.name };
     },
   }),
 
@@ -2951,7 +2999,11 @@ export const Actions = {
       id: z.number().int().positive(),
       email: z.string().trim().max(200),
     }),
-    response: z.object({ ok: z.literal(true), copied: z.number() }),
+    response: z.object({
+      ok: z.literal(true),
+      copied: z.number(),
+      recipientName: z.string(),
+    }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await requireUser(ctx, args.token);
@@ -3004,7 +3056,112 @@ export const Actions = {
         await copyReplyToUser(ctx, r, recipient.id, folder.id, src.name);
         copied += 1;
       }
-      return { ok: true as const, copied };
+      /* In-site notification (2026-12-02): one row for the whole
+         folder share — no email anywhere in this feature. */
+      await insertNotification(ctx, {
+        recipientId: recipient.id,
+        senderId: me.id,
+        kind: "folder",
+        title: src.name,
+        itemId: folder.id,
+      });
+      return { ok: true as const, copied, recipientName: recipient.name };
+    },
+  }),
+
+  listNotifications: defineAction({
+    description: "Lists the signed-in user's own share notifications (someone shared a reply or a folder with them), unread first then newest first, with the sender's name. Never returns another user's notifications — every row is filtered to recipient = the signed-in user. Fails cleanly when the notifications table is missing (migration 0004 not applied yet).",
+    request: z.object({ token: z.string() }),
+    response: z.object({
+      notifications: z.array(notificationShape),
+      unreadCount: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireUser(ctx, args.token);
+      let rows;
+      try {
+        /* Unread first (read_at NULL sorts first on ASC in
+           Postgres), then newest first within each group. */
+        rows = await db
+          .select({
+            id: schema.notifications.id,
+            kind: schema.notifications.kind,
+            title: schema.notifications.title,
+            itemId: schema.notifications.itemId,
+            senderName: schema.users.name,
+            createdAt: schema.notifications.createdAt,
+            readAt: schema.notifications.readAt,
+          })
+          .from(schema.notifications)
+          .innerJoin(
+            schema.users,
+            eq(schema.notifications.senderId, schema.users.id),
+          )
+          .where(eq(schema.notifications.userId, me.id))
+          .orderBy(
+            asc(schema.notifications.readAt),
+            desc(schema.notifications.createdAt),
+            desc(schema.notifications.id),
+          );
+      } catch {
+        throw new Error("الإشعارات مش متاحة دلوقتي — لسه التحديث بتاعها ما اتطبّقش");
+      }
+      return {
+        notifications: rows.map((r) => ({
+          id: r.id,
+          kind: r.kind === "folder" ? ("folder" as const) : ("reply" as const),
+          title: r.title,
+          itemId: r.itemId,
+          senderName: r.senderName,
+          createdAt: r.createdAt.toISOString(),
+          readAt: r.readAt ? r.readAt.toISOString() : null,
+        })),
+        unreadCount: rows.filter((r) => r.readAt === null).length,
+      };
+    },
+  }),
+
+  markNotificationRead: defineAction({
+    description: "Marks one of the signed-in user's own notifications as read. A notification that belongs to someone else is silently left alone (ok either way, so existence never leaks).",
+    request: z.object({
+      token: z.string(),
+      id: z.number().int().positive(),
+    }),
+    response: okResponse,
+    handler: async (ctx, args): Promise<z.infer<typeof okResponse>> => {
+      const db = ctx.db<typeof schema>();
+      const me = await requireUser(ctx, args.token);
+      await db
+        .update(schema.notifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(schema.notifications.id, args.id),
+            eq(schema.notifications.userId, me.id),
+          ),
+        );
+      return { ok: true };
+    },
+  }),
+
+  markAllNotificationsRead: defineAction({
+    description: "Marks all of the signed-in user's unread notifications as read. Only their own rows are touched.",
+    request: z.object({ token: z.string() }),
+    response: okResponse,
+    handler: async (ctx, args): Promise<z.infer<typeof okResponse>> => {
+      const db = ctx.db<typeof schema>();
+      const me = await requireUser(ctx, args.token);
+      await db
+        .update(schema.notifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(schema.notifications.userId, me.id),
+            isNull(schema.notifications.readAt),
+          ),
+        );
+      return { ok: true };
     },
   }),
 

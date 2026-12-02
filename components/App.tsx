@@ -579,6 +579,20 @@ function relDateLabel(iso: string | number | Date, lang: Lang): string {
   return d.toLocaleDateString(lang === "en" ? "en-GB" : "ar-EG", { day: "numeric", month: "short" });
 }
 
+/* Fine-grained relative time for the notifications bell («منذ
+   5 دقايق» / «منذ ساعتين»): minutes and hours first, then the
+   day-granularity relDateLabel above. Display only. */
+function relTimeShort(iso: string | number | Date, lang: Lang): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+  if (mins < 1) return lang === "en" ? "Just now" : "الآن";
+  if (mins < 60) return lang === "en" ? `${mins}m ago` : `منذ ${mins} دقيقة`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return lang === "en" ? `${hours}h ago` : `منذ ${hours} ساعة`;
+  return relDateLabel(iso, lang);
+}
+
 /* Each folder gets its own soft hue from a small harmonious,
    low-saturation palette, hashed from its name so the same folder
    always wears the same colour (classes .fhue-0…5 in tokens.css). */
@@ -1969,7 +1983,10 @@ async function copyText(text: string): Promise<boolean> {
 async function callShareAction(
   action: "shareReply" | "shareFolder",
   args: { token: string; id: number; email: string },
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; recipientName?: string }
+  | { ok: false; error: string }
+> {
   try {
     const res = await fetch("/api/actions", {
       method: "POST",
@@ -1985,7 +2002,17 @@ async function callShareAction(
         : null;
     if (!res.ok) return { ok: false, error: errText ?? `المشاركة متمّتش (${res.status})` };
     if (errText) return { ok: false, error: errText };
-    return { ok: true };
+    /* The server answers { data, … } — data carries recipientName
+       (2026-12-02) so the sender's toast can say where it landed. */
+    const data =
+      body !== null && typeof body === "object"
+        ? ((body as Record<string, unknown>).data as Record<string, unknown> | undefined)
+        : undefined;
+    const recipientName =
+      data && typeof data.recipientName === "string" && data.recipientName.trim()
+        ? data.recipientName.trim()
+        : undefined;
+    return { ok: true, recipientName };
   } catch (e) {
     return {
       ok: false,
@@ -2342,6 +2369,12 @@ const EN: Record<string, string> = {
   "بحث وأوامر سريعة في كل الموقع": "Quick search across the whole site",
   "بحث سريع": "Quick search",
   "حسابي — الاسم وكلمة المرور والجلسات": "My account — name, password and sessions",
+  // notifications bell (2026-12-02)
+  "الإشعارات": "Notifications",
+  "فتح الإشعارات": "Open notifications",
+  "مفيش إشعارات لسه": "No notifications yet",
+  "لما حد يبعتلك رد أو مجلد هتظهر إشعاراتك هنا": "When someone shares a reply or a folder with you, it will show up here",
+  "تعليم الكل كمقروء": "Mark all as read",
   "تفعيل الوضع النهاري": "Switch to light mode",
   "تفعيل الوضع الليلي": "Switch to dark mode",
   "التبديل إلى الوضع النهاري": "Switch to light mode",
@@ -3996,6 +4029,14 @@ function Workspace({
     setAccountMenuOpen(false);
     accountBtnRef.current?.focus();
   };
+  /* Notifications bell (2026-12-02, in-site share alerts): one
+     popover like the account menu above — Escape closes it, and
+     a tap anywhere outside closes it right away (the standing
+     interaction rule: nothing may require pressing the X). */
+  const notifRef = useRef<HTMLDivElement>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  useEscapeClose(() => setNotifOpen(false));
+  useClickOutside(notifRef, notifOpen, () => setNotifOpen(false));
   const [moreOpen, setMoreOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const morePopRef = useRef<HTMLDivElement>(null);
@@ -4347,6 +4388,102 @@ function Workspace({
     () => shortcutsQuery.data?.shortcuts ?? [],
     [shortcutsQuery.data],
   );
+  /* Notifications bell (2026-12-02): the signed-in user's own
+     share notifications, unread first. No polling, and NO global
+     refetchOnWindowFocus change — this ONE query refetches on
+     window focus (a tiny list, only while signed in), so the badge
+     appears when the user comes back to the tab after someone
+     shared with them; opening the panel refetches it too, and
+     invalidates the library queries so the shared copy shows up
+     (the recipient-refresh fix — see toggleNotif below). */
+  type NotifItem = Awaited<
+    ReturnType<typeof api.listNotifications>
+  >["notifications"][number];
+  const notificationsQuery = useQuery({
+    queryKey: ["notifications", token],
+    queryFn: () => api.listNotifications({ token }),
+    enabled: token.length > 0,
+    /* A badge must be fresh the moment the user looks at it:
+       stale at once, so a window-focus or a panel-open always
+       refetches this one tiny list. Still no polling. */
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const notifications = useMemo(
+    () => notificationsQuery.data?.notifications ?? [],
+    [notificationsQuery.data],
+  );
+  const unreadCount = useMemo(
+    () =>
+      notificationsQuery.data?.unreadCount ??
+      notifications.filter((n) => n.readAt === null).length,
+    [notificationsQuery.data, notifications],
+  );
+  const toggleNotif = () => {
+    if (!notifOpen) {
+      /* Opening the panel is the moment a share may have
+         arrived: refetch the list AND the library, so the copy
+         is already there when the user taps a notification. */
+      void notificationsQuery.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["shortcuts", token] });
+      void queryClient.invalidateQueries({ queryKey: ["folders", token] });
+    }
+    setNotifOpen((v) => !v);
+  };
+  const markAllNotifRead = async () => {
+    try {
+      await api.markAllNotificationsRead({ token });
+    } catch {
+      /* The list still refetches below; a failed mark just leaves
+         the badges as they were. */
+    }
+    void notificationsQuery.refetch();
+  };
+  /* Open a notification: close the panel, mark it read
+     (optimistic badge update first, server call behind it), make
+     sure the library has the shared copy, then navigate to it —
+     the reply's details panel, or the shared folder's view. */
+  const openNotification = async (n: NotifItem) => {
+    setNotifOpen(false);
+    queryClient.setQueryData(
+      ["notifications", token],
+      (old: Awaited<ReturnType<typeof api.listNotifications>> | undefined) =>
+        old
+          ? {
+              ...old,
+              notifications: old.notifications.map((x) =>
+                x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x,
+              ),
+              unreadCount: Math.max(0, old.unreadCount - 1),
+            }
+          : old,
+    );
+    void api.markNotificationRead({ token, id: n.id }).catch(() => {});
+    await queryClient.refetchQueries({ queryKey: ["shortcuts", token] });
+    await queryClient.refetchQueries({ queryKey: ["folders", token] });
+    setSmartId(null);
+    setView("default");
+    setSearch("");
+    setSection("home");
+    if (n.kind === "reply") {
+      const data = queryClient.getQueryData<
+        Awaited<ReturnType<typeof api.listShortcuts>>
+      >(["shortcuts", token]);
+      const s = data?.shortcuts.find((x) => x.id === n.itemId);
+      if (s) {
+        setCategory("الكل");
+        setDetailItem(s);
+      } else {
+        /* The copy isn't in the list (renamed, moved, or the
+           refetch raced) — fall back to searching its title. */
+        setCategory("الكل");
+        setSearch(n.title);
+      }
+    } else {
+      goCategory(n.title);
+    }
+    window.scrollTo({ top: 0 });
+  };
   /* First-time tour (2026-11-26): a new account (0 replies) gets
      a short 3-step tour of the shortcut flow — type a trigger,
      the preview grows, copy in one tap. One tap skips it forever
@@ -4523,9 +4660,23 @@ function Workspace({
     );
     setShareBusy(false);
     if (res.ok) {
+      /* The toast says WHERE it landed (2026-12-02): the
+         recipient's display name comes from the share response. */
+      const kind = shareTarget.kind;
+      const name = res.recipientName?.trim() ?? "";
       setShareTarget(null);
       setShareEmail("");
-      showToast(t("تمت المشاركة"));
+      showToast(
+        name
+          ? lang === "en"
+            ? kind === "reply"
+              ? `Shared — the reply is now with ${name}`
+              : `Shared — the folder is now with ${name}`
+            : kind === "reply"
+              ? `تمت المشاركة — الرد بقى عند ${name}`
+              : `تمت المشاركة — المجلد بقى عند ${name}`
+          : t("تمت المشاركة"),
+      );
     } else {
       setShareError(res.error);
     }
@@ -7761,9 +7912,14 @@ function Workspace({
           detached from every screen edge: logo, one centred
           search, account. The sticky header carries a top
           offset (tokens.css .app-shell > header) so the
-          capsule floats over the aurora ground. */}
+          capsule floats over the aurora ground.
+          Below sm the row compacts (px-1, p-2 icon buttons):
+          the notifications bell (2026-12-02) is one more header
+          item, and without the compaction the row overflowed
+          16px at 390px. Nothing is hidden — tap targets stay
+          34px+. */}
       <header className="sticky top-0 z-40">
-        <div className={`header-blur float-header mx-auto flex h-[68px] w-full max-w-[88rem] items-center gap-1 px-2 transition-shadow duration-300 sm:gap-3 sm:px-5 lg:px-6 ${scrolled ? "header-elevated" : ""}`}>
+        <div className={`header-blur float-header mx-auto flex h-[68px] w-full max-w-[88rem] items-center gap-1 px-1 transition-shadow duration-300 sm:gap-3 sm:px-5 lg:px-6 ${scrolled ? "header-elevated" : ""}`}>
           <button
             type="button"
             aria-label={t("فتح قائمة التنقل")}
@@ -7771,7 +7927,7 @@ function Workspace({
             data-tip-pos="below"
             data-tip-align="end"
             onClick={() => setDrawerOpen(true)}
-            className="lux-btn shrink-0 rounded-full p-2.5 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] lg:hidden"
+            className="lux-btn shrink-0 rounded-full p-2 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] sm:p-2.5 lg:hidden"
           >
             <Icon d={I.menu} size={20} />
           </button>
@@ -7848,7 +8004,7 @@ function Workspace({
               data-tip={t("المظهر — الثيم ولون التمييز ولون الأيقونات")}
               data-tip-pos="below"
               onClick={() => setAccentOpen((v) => !v)}
-              className="lux-btn rounded-full p-2.5 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+              className="lux-btn rounded-full p-2 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] sm:p-2.5"
             >
               <Palette size={18} strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -7983,6 +8139,98 @@ function Workspace({
               below 360px (hide-below-360) — the 320px header
               overflow fix. The auth page keeps its own switch. */}
           <LangToggle className="hide-below-360" />
+          {/* Notifications bell (2026-12-02): in-site share
+              alerts — the badge shows only when there are unread
+              ones. Same popover pattern as the account menu. */}
+          <div className="relative shrink-0" ref={notifRef}>
+            <button
+              type="button"
+              aria-label={t("الإشعارات")}
+              aria-expanded={notifOpen}
+              aria-haspopup="dialog"
+              data-tip={t("فتح الإشعارات")}
+              data-tip-pos="below"
+              onClick={toggleNotif}
+              className="lux-btn relative rounded-full p-2 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] sm:p-2.5"
+            >
+              <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -end-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-extrabold leading-none text-[var(--accent-ink)] ring-2 ring-[var(--surface)]"
+                >
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
+            </button>
+            {notifOpen && (
+              <div
+                className="pop-glass animate-menu absolute end-0 top-[calc(100%+8px)] z-[var(--z-menu)] w-[min(22rem,calc(100vw-2rem))] rounded-[var(--r-md)] p-2"
+                role="dialog"
+                aria-label={t("الإشعارات")}
+              >
+                <div className="flex items-center justify-between gap-2 px-2 pb-1.5 pt-1">
+                  <p className="text-sm font-extrabold">{t("الإشعارات")}</p>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void markAllNotifRead()}
+                      className="lux-btn rounded-full px-2 py-1 text-[12px] font-bold text-[var(--accent)] hover:bg-[var(--surface-alt)]"
+                    >
+                      {t("تعليم الكل كمقروء")}
+                    </button>
+                  )}
+                </div>
+                {notifications.length === 0 ? (
+                  <p className="px-2 pb-2 pt-1 text-center text-[13px] font-semibold leading-relaxed text-[var(--faint)]">
+                    {t("مفيش إشعارات لسه")}
+                    <span className="block text-[12px] font-medium">
+                      {t("لما حد يبعتلك رد أو مجلد هتظهر إشعاراتك هنا")}
+                    </span>
+                  </p>
+                ) : (
+                  <ul className="max-h-[60vh] overflow-y-auto">
+                    {notifications.map((n) => {
+                      const unread = n.readAt === null;
+                      return (
+                        <li key={n.id}>
+                          <button
+                            type="button"
+                            onClick={() => void openNotification(n)}
+                            className={`lux-btn flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2.5 text-start hover:bg-[var(--surface-alt)] ${
+                              unread ? "bg-[var(--surface-alt)]" : ""
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                                unread ? "bg-[var(--accent)]" : "bg-[var(--border)]"
+                              }`}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-[13.5px] font-semibold leading-snug text-[var(--text)]">
+                                <span className="font-extrabold">{n.senderName}</span>{" "}
+                                {lang === "en"
+                                  ? n.kind === "reply"
+                                    ? `sent you the reply “${n.title}”`
+                                    : `sent you the folder “${n.title}”`
+                                  : n.kind === "reply"
+                                    ? `بعتلك الرد "${n.title}"`
+                                    : `بعتلك المجلد "${n.title}"`}
+                              </span>
+                              <span className="mt-0.5 block text-[11.5px] font-semibold text-[var(--faint)]">
+                                {relTimeShort(n.createdAt, lang)}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
           {/* Account: ONE avatar dropdown — identity, account page
               and logout live inside it. */}
           <div className="relative shrink-0" ref={accountRef}>
@@ -7996,7 +8244,7 @@ function Workspace({
               data-tip-pos="below"
               data-tip-align="start"
               onClick={() => setAccountMenuOpen((v) => !v)}
-              className="lux-btn flex max-w-[45vw] items-center gap-2 rounded-full py-1.5 pe-3 ps-1.5 hover:bg-[var(--surface-alt)]"
+              className="lux-btn flex max-w-[45vw] items-center gap-2 rounded-full py-1.5 pe-2 ps-1 hover:bg-[var(--surface-alt)] sm:pe-3 sm:ps-1.5"
             >
               <AvatarFace user={user} displayName={displayName} size={32} />
               <span className="hidden min-w-0 text-start leading-tight lg:block">
