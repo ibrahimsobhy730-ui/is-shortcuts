@@ -267,6 +267,28 @@ export const shortcuts = pgTable("shortcuts", {
     .$defaultFn(() => new Date()),
 });
 
+/* Edit history for replies (do-them-all pass, 2026-12-02): one row
+   per saved pre-edit snapshot of a reply — title/body/trigger as
+   they were BEFORE an update (or a restore). The details panel
+   lists them newest-first with a restore button; the list is
+   capped at the newest 20 per reply (see saveReplyVersion in
+   lib/actions.ts). Deleting the reply deletes its history
+   (ON DELETE CASCADE). The table is created by
+   drizzle/0003_reply_versions.sql — setup-db.ts applies 0001 only,
+   so apply 0003 to Neon via the SQL Editor. */
+export const replyVersions = pgTable("reply_versions", {
+  id: serial("id").primaryKey(),
+  replyId: integer("reply_id")
+    .notNull()
+    .references(() => shortcuts.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  trigger: text("trigger").notNull().default(""),
+  createdAt: ts("created_at")
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 /* Reply media: one image attached to a reply (images only —
    video was cancelled by the owner 2026-11-26; the kind column
    stays, always "image"). The bytes

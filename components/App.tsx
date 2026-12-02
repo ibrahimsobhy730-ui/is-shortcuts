@@ -1959,6 +1959,41 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/* DO-ALL (2026-12-02) — shareReply / shareFolder: the server
+   actions live in lib/actions (built in parallel by another
+   worker), so the typed `api` proxy has no such method in this
+   tree yet and must NOT be called here. This tiny helper POSTs
+   the same `{ action, args }` shape /api/actions expects (see
+   ./api.ts) and reads `{ data }` / `{ error }` the way the route
+   answers. Only these two action names are ever sent. */
+async function callShareAction(
+  action: "shareReply" | "shareFolder",
+  args: { token: string; id: number; email: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch("/api/actions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, args }),
+    });
+    const body: unknown = await res.json().catch(() => null);
+    const errText =
+      body !== null &&
+      typeof body === "object" &&
+      typeof (body as Record<string, unknown>).error === "string"
+        ? ((body as Record<string, unknown>).error as string)
+        : null;
+    if (!res.ok) return { ok: false, error: errText ?? `المشاركة متمّتش (${res.status})` };
+    if (errText) return { ok: false, error: errText };
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "المشاركة متمّتش — حاول تاني",
+    };
+  }
+}
+
 /* What a copy attempt ended as — the one result every copy
    button reads:
    - "copied": the text landed on the clipboard — and for an image
@@ -3793,6 +3828,46 @@ function Workspace({
     setDateRange("all");
   };
   const [toast, setToast] = useState<ToastState>(null);
+  /* DO-ALL (2026-12-02) — share dialog state: which reply/folder
+     is being shared, the recipient's email, and the submit state.
+     Opened from the card ⋯ menu and the folder menu; the dialog
+     itself renders next to the other Workspace dialogs. */
+  const [shareTarget, setShareTarget] = useState<{
+    kind: "reply" | "folder";
+    id: number;
+    title: string;
+  } | null>(null);
+  const [shareEmail, setShareEmail] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  useEscapeClose(() => {
+    if (shareTarget) {
+      setShareTarget(null);
+      setShareError(null);
+    }
+  });
+  /* DO-ALL (2026-12-02) — the «0 shortcuts» hint on home: shown
+     only while the user has replies but no trigger yet; dismiss
+     persists in localStorage, same pattern as the first-time tour. */
+  const [shortcutHintDismissed, setShortcutHintDismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem("is-shortcut-hint-dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const dismissShortcutHint = () => {
+    setShortcutHintDismissed(true);
+    try {
+      window.localStorage.setItem("is-shortcut-hint-dismissed", "1");
+    } catch {
+      /* storage unavailable — the hint just shows again next visit */
+    }
+  };
+  /* DO-ALL (2026-12-02) — mobile fast path: which quick-copy
+     button is showing its «اتنسخ» state right now. */
+  const [quickCopiedId, setQuickCopiedId] = useState<number | null>(null);
+  const quickCopiedTimer = useRef<number | undefined>(undefined);
   const newBuild = useNewBuildNotice();
   const [editor, setEditor] = useState<{
     open: boolean;
@@ -4429,6 +4504,33 @@ function Workspace({
     toastTimer.current = window.setTimeout(() => setToast(null), ms);
   }, []);
 
+  /* DO-ALL (2026-12-02) — send the share dialog: validates the
+     email, POSTs shareReply / shareFolder through callShareAction,
+     and toasts the honest result (success toast on ok, the
+     server's message on error). */
+  const submitShare = async () => {
+    if (!shareTarget || shareBusy) return;
+    const email = shareEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setShareError(t("اكتب إيميل صحيح"));
+      return;
+    }
+    setShareBusy(true);
+    setShareError(null);
+    const res = await callShareAction(
+      shareTarget.kind === "reply" ? "shareReply" : "shareFolder",
+      { token, id: shareTarget.id, email },
+    );
+    setShareBusy(false);
+    if (res.ok) {
+      setShareTarget(null);
+      setShareEmail("");
+      showToast(t("تمت المشاركة"));
+    } else {
+      setShareError(res.error);
+    }
+  };
+
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["shortcuts", token] });
     void queryClient.invalidateQueries({ queryKey: ["copyHistory", token] });
@@ -4799,6 +4901,32 @@ function Workspace({
       return copyFilled(s, fillDynamic(s.body));
     },
     [copyFilled],
+  );
+
+  /* DO-ALL (2026-12-02) — mobile fast path: the replies that
+     already have a trigger, in trigger order, shown as big
+     tappable buttons on small screens only. */
+  const quickCopyShortcuts = useMemo(
+    () => shortcuts.filter((s) => s.trigger),
+    [shortcuts],
+  );
+  /* One tap copies through the SAME path as every copy button
+     (handleCopy → copyFilled: text + images in one write, usage
+     recorded once) — no search, no card list. The button flips
+     to «اتنسخ» only when the copy really landed. */
+  const quickCopy = useCallback(
+    async (s: Shortcut) => {
+      const res = await handleCopy(s);
+      if (res === "copied") {
+        setQuickCopiedId(s.id);
+        window.clearTimeout(quickCopiedTimer.current);
+        quickCopiedTimer.current = window.setTimeout(
+          () => setQuickCopiedId(null),
+          2200,
+        );
+      }
+    },
+    [handleCopy],
   );
 
   const categories = useMemo(() => {
@@ -6973,6 +7101,11 @@ function Workspace({
     [deleteMut.mutate],
   );
   const cardOnPreview = useCallback((s: Shortcut) => setPreviewItem(s), []);
+  /* DO-ALL (2026-12-02): share opens the share dialog for this reply. */
+  const cardOnShare = useCallback(
+    (s: Shortcut) => setShareTarget({ kind: "reply", id: s.id, title: s.title }),
+    [],
+  );
   const cardOnMove = useCallback(
     (s: Shortcut, folderId: number | null) =>
       moveShortcutsTo([s.id], folderId, null),
@@ -7053,6 +7186,7 @@ function Workspace({
         onDuplicate={cardOnDuplicate}
         onDelete={cardOnDelete}
         onPreview={cardOnPreview}
+        onShare={cardOnShare}
         onMove={cardOnMove}
         onSaveTrigger={cardOnSaveTrigger}
         takenTriggers={takenTriggersById.get(s.id) ?? EMPTY_TRIGGERS}
@@ -7077,6 +7211,7 @@ function Workspace({
       cardOnPreview,
       cardOnSaveTrigger,
       cardOnSelect,
+      cardOnShare,
       cardOnToggleSelect,
       density,
       detailItem,
@@ -8635,6 +8770,21 @@ function Workspace({
                 <Icon d={I.download} size={16} />
                 {t("تصدير المجلد")}
               </button>
+              {/* DO-ALL (2026-12-02): share this folder — the
+                  folder menu lives here, in the folder view's
+                  action row (reply folders never appear in the
+                  sidebar tree, so the tree context menu alone
+                  cannot reach them). */}
+              <button
+                type="button"
+                aria-label={lang === "en" ? `Share folder ${activeFolder.name}` : `مشاركة مجلد ${activeFolder.name}`}
+                data-tip={t("مشاركة المجلد")}
+                onClick={() => setShareTarget({ kind: "folder", id: activeFolder.id, title: activeFolder.name })}
+                className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--surface-alt)] px-3.5 py-2 text-sm font-bold text-[var(--dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              >
+                <Icon d={Share2} size={16} />
+                {t("مشاركة المجلد")}
+              </button>
             </div>
           </section>
         )}
@@ -8869,6 +9019,7 @@ function Workspace({
                 await importCreateMut.mutateAsync(v);
               }}
               onPickTrigger={(trigger) => pickTrigger(trigger)}
+              onAddReply={() => setEditor({ open: true, item: null })}
             />
           ) : view === "trash" ? (
             <TrashView
@@ -8987,18 +9138,45 @@ function Workspace({
                     <Logo size={52} />
                   </div>
                   <p className="font-semibold">{t("مكتبتك فاضية — ابدأ من هنا")}</p>
+                  {/* DO-ALL (2026-12-02) — first-visit empty state:
+                      what the site is, in one line, then the 3
+                      steps: add a reply → give it a shortcut →
+                      type the trigger to copy it. */}
                   <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
-                    {t("اعمل أول اختصار بنفسك، أو حمّل حزمة ردود الخطة الجاهزة وعدّل عليها زي ما تحب.")}
+                    {t("دي مكتبة ردودك: كل رد ليه كلمة اختصار قصيرة — اكتبها في البحث والرد ييجي على طول وتنسخه بضغطة واحدة.")}
                   </p>
+                  <ol className="mx-auto mt-4 flex max-w-sm flex-col gap-2 text-start">
+                    {[
+                      t("١ — ضيف رد: اكتب نص الرد اللي بتكرره."),
+                      t("٢ — ادّيله اختصار: كلمة قصيرة سهلة تفتكرها."),
+                      t("٣ — اكتب الاختصار في البحث، والرد يتنسخ على طول."),
+                    ].map((step) => (
+                      <li
+                        key={step}
+                        className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-2.5 text-[13.5px] font-semibold leading-relaxed text-[var(--dim)]"
+                      >
+                        {step}
+                      </li>
+                    ))}
+                  </ol>
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
                     <button
                       type="button"
-                      aria-label={t("إضافة أول اختصار")} data-tip={lang === "en" ? "Add the first reply in your library" : "إضافة أول اختصار في مكتبتك"}
+                      aria-label={t("إضافة أول رد")} data-tip={lang === "en" ? "Add the first reply in your library" : "إضافة أول رد في مكتبتك"}
                       onClick={() => setEditor({ open: true, item: null })}
                       className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] hover:text-[var(--bg)]"
                     >
                       <Icon d={I.plus} size={18} />
-                      {t("اختصار جديد")}
+                      {t("أضف أول رد")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("استيراد ردود من ملف")} data-tip={lang === "en" ? "Import replies from a backup file" : "استيراد ردود من ملف نسخة احتياطية (JSON أو CSV)"}
+                      onClick={() => fileRef.current?.click()}
+                      className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-bold shadow-[var(--shadow-card)] hover:border-[var(--border-strong)]"
+                    >
+                      <Icon d={I.upload} size={18} />
+                      {t("استيراد")}
                     </button>
                     <button
                       type="button"
@@ -9088,6 +9266,90 @@ function Workspace({
             </div>
           ) : (
             <>
+              {/* DO-ALL (2026-12-02) — small dismissible hint, home
+                  only: the user has replies but no trigger yet.
+                  One tap goes to the Shortcuts view; ✕ dismisses
+                  it for good (localStorage). */}
+              {view === "default" &&
+                !search.trim() &&
+                shortcuts.length > 0 &&
+                quickCopyShortcuts.length === 0 &&
+                !shortcutHintDismissed && (
+                  <div className="mb-4 flex items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
+                    <span className="shrink-0 text-[var(--accent)]">
+                      <Icon d={I.shortcut} size={16} />
+                    </span>
+                    <p className="min-w-0 flex-1 text-[13.5px] font-semibold leading-relaxed text-[var(--dim)]">
+                      {t("ردودك لسه ملهاش اختصارات — ادّي كل رد كلمة قصيرة، وتنسخه من البحث بضغطة واحدة.")}
+                    </p>
+                    <button
+                      type="button"
+                      aria-label={t("روح للاختصارات")}
+                      onClick={goShortcuts}
+                      className="lux-btn shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
+                    >
+                      {t("الاختصارات")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("إخفاء التلميح")}
+                      onClick={dismissShortcutHint}
+                      className="lux-btn shrink-0 rounded-full p-1.5 text-[var(--dim)] hover:text-[var(--text)]"
+                    >
+                      <Icon d={I.x} size={16} />
+                    </button>
+                  </div>
+                )}
+              {/* DO-ALL (2026-12-02) — mobile fast path: big
+                  tappable shortcut buttons, small screens only
+                  (sm:hidden), above the card list. One tap copies
+                  through the existing copy path — no search, no
+                  list. Width-constrained: every button is
+                  min-w-0 / max-w-full with a truncated label, so
+                  the strip can never push the page wider than the
+                  viewport at 390px. Desktop is untouched. */}
+              {view === "default" &&
+                !search.trim() &&
+                quickCopyShortcuts.length > 0 && (
+                  <div
+                    data-testid="doall-quick-copy"
+                    className="mb-4 w-full min-w-0 sm:hidden"
+                  >
+                    <p className="mb-2 text-sm font-extrabold text-[var(--dim)]">
+                      {t("اختصاراتك — دوس للنسخ")}
+                    </p>
+                    <div className="flex w-full min-w-0 flex-wrap gap-2">
+                      {quickCopyShortcuts.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          data-quick-copy={s.id}
+                          aria-label={
+                            quickCopiedId === s.id
+                              ? t("اتنسخ")
+                              : lang === "en"
+                                ? `Copy ${s.title}`
+                                : `نسخ ${s.title}`
+                          }
+                          onClick={() => void quickCopy(s)}
+                          className="lux-btn flex min-w-0 max-w-full items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-sm font-bold shadow-[var(--shadow-card)] hover:border-[var(--border-strong)]"
+                        >
+                          <span className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[12.5px] font-extrabold text-[var(--accent-strong)]">
+                            <Icon d={I.shortcut} size={13} />
+                            <span dir="auto">{s.trigger}</span>
+                          </span>
+                          <span className="min-w-0 truncate">{s.title}</span>
+                          {quickCopiedId === s.id && (
+                            <span className="flex shrink-0 items-center gap-1 text-[var(--accent-strong)]">
+                              <Icon d={I.check} size={15} />
+                              {t("اتنسخ")}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               <p className="mb-3 text-sm text-[var(--dim)]">
                 {search.trim()
                   ? lang === "en"
@@ -9926,6 +10188,108 @@ function Workspace({
           }
         />
       )}
+      {/* DO-ALL (2026-12-02) — share dialog: asks for the
+          recipient's email, then sends a copy of the reply or the
+          whole folder through shareReply / shareFolder (see
+          callShareAction above). Same small centered dialog shape
+          as the first-time tour; closes on backdrop tap, ✕ or Esc
+          — the ✕ is never required. */}
+      {shareTarget && (
+        <div
+          className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim)] p-4 sm:items-center"
+          onClick={() => {
+            setShareTarget(null);
+            setShareError(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={shareTarget.kind === "reply" ? t("مشاركة الرد") : t("مشاركة المجلد")}
+            className="animate-rise w-full max-w-md rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex min-w-0 items-center gap-2 text-[16px] font-extrabold">
+                <span className="editor-head-icon shrink-0">
+                  <Icon d={Share2} size={16} />
+                </span>
+                <span className="min-w-0 truncate">
+                  {shareTarget.kind === "reply" ? t("مشاركة الرد") : t("مشاركة المجلد")}
+                </span>
+              </p>
+              <button
+                type="button"
+                aria-label={t("إغلاق")}
+                onClick={() => {
+                  setShareTarget(null);
+                  setShareError(null);
+                }}
+                className="lux-btn shrink-0 rounded-full p-2 text-[var(--dim)] hover:text-[var(--text)]"
+              >
+                <Icon d={I.x} size={16} />
+              </button>
+            </div>
+            <p className="mt-2 truncate text-sm font-bold text-[var(--dim)]" dir="auto">
+              {shareTarget.title}
+            </p>
+            <p className="mt-1 text-[13px] leading-relaxed text-[var(--dim)]">
+              {shareTarget.kind === "reply"
+                ? t("هنبعت نسخة من الرد ده لحساب الشخص اللي هتكتب إيميله — نسخة عنده هو، مش مشاركة حية.")
+                : t("هنبعت نسخة من المجلد ده بكل الردود اللي جواه لحساب الشخص اللي هتكتب إيميله — نسخة عنده هو، مش مشاركة حية.")}
+            </p>
+            <label className="mt-4 block text-sm font-bold" htmlFor="doall-share-email">
+              {t("إيميل الشخص اللي هتشارك معاه")}
+            </label>
+            <input
+              id="doall-share-email"
+              type="email"
+              dir="ltr"
+              autoComplete="email"
+              placeholder="name@gmail.com"
+              value={shareEmail}
+              onChange={(e) => {
+                setShareEmail(e.target.value);
+                if (shareError) setShareError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void submitShare();
+                }
+              }}
+              className="mt-1.5 w-full min-w-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-2.5 text-sm font-semibold text-[var(--text)] outline-none placeholder:text-[var(--faint)] focus:border-[var(--accent)]"
+            />
+            {shareError && (
+              <p role="alert" className="mt-2 text-[13px] font-semibold text-[var(--danger)]">
+                {shareError}
+              </p>
+            )}
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                type="button"
+                aria-label={t("تأكيد المشاركة")}
+                disabled={shareBusy}
+                onClick={() => void submitShare()}
+                className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] disabled:opacity-60"
+              >
+                <Icon d={Share2} size={16} />
+                {shareBusy ? t("بيتبعت…") : t("مشاركة")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShareTarget(null);
+                  setShareError(null);
+                }}
+                className="lux-btn rounded-full px-3 py-2 text-sm font-bold text-[var(--dim)] hover:text-[var(--text)]"
+              >
+                {t("إلغاء")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {ctxMenu && (
         <div className="fixed inset-0 z-[var(--z-menu)]" role="presentation" onClick={() => setCtxMenu(null)} onContextMenu={(e) => { e.preventDefault(); setCtxMenu(null); }}>
           <div
@@ -10010,6 +10374,10 @@ function Workspace({
                   <button key="dupf" type="button" role="menuitem" aria-label="تكرار المجلد" onClick={() => { duplicateFolderMut.mutate(fid); close(); }} className={itemCls}>
                     <Icon d={I.dup} size={16} />
                     تكرار المجلد بكل اللي جواه
+                  </button>,
+                  <button key="sharef" type="button" role="menuitem" aria-label="مشاركة المجلد" onClick={() => { setShareTarget({ kind: "folder", id: fid, title: node.label }); close(); }} className={itemCls}>
+                    <Icon d={Share2} size={16} />
+                    مشاركة المجلد
                   </button>,
                   <button key="rename" type="button" role="menuitem" aria-label="إعادة تسمية المجلد" onClick={() => { setRenameVal(node.label); setRenamingId(fid); close(); }} className={itemCls}>
                     <Icon d={I.edit} size={16} />
@@ -12519,6 +12887,7 @@ export const ShortcutCard = memo(function ShortcutCard({
   onDuplicate,
   onDelete,
   onPreview,
+  onShare,
   onMove,
   onSaveTrigger,
   takenTriggers = [],
@@ -12558,6 +12927,7 @@ export const ShortcutCard = memo(function ShortcutCard({
   onDuplicate: (s: Shortcut) => void;
   onDelete: (s: Shortcut) => void;
   onPreview: (s: Shortcut) => void;
+  onShare?: (s: Shortcut) => void;
   onMove?: (s: Shortcut, folderId: number | null) => void;
   onSaveTrigger: (s: Shortcut, trigger: string) => Promise<void>;
   /* The user's OTHER triggers (not this card's own) — the
@@ -12905,6 +13275,20 @@ export const ShortcutCard = memo(function ShortcutCard({
             >
               <Icon d={I.edit} size={16} />
             </button>
+            {/* DO-ALL (2026-12-02): the compact row has no ⋯ menu —
+                its actions are inline icons — so share rides here
+                as its own icon, same target as the ⋯ menu item. */}
+            {onShare && (
+              <button
+                type="button"
+                aria-label={lang === "en" ? `Share ${item.title}` : `مشاركة ${item.title}`}
+                data-tip={t("مشاركة الرد")}
+                onClick={() => onShare(item)}
+                className="lux-btn shrink-0 rounded-full p-2.5 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+              >
+                <Icon d={Share2} size={16} />
+              </button>
+            )}
             {onMove && folders && (
               <MoveToFolderButton
                 folders={folders}
@@ -13036,8 +13420,9 @@ export const ShortcutCard = memo(function ShortcutCard({
             >
               <Icon d={MoreHorizontal} size={18} />
             </button>
-            {/* The «⋯» menu keeps only quick preview and duplicate —
-                pin / edit / delete are the joined group just above. */}
+            {/* The «⋯» menu keeps only quick preview, duplicate and
+                share — pin / edit / delete are the joined group
+                just above. */}
             <div className={`card-actions flex shrink-0 gap-0.5 ${menuOpen ? "card-actions-open" : ""}`}>
               <button
                 type="button"
@@ -13055,6 +13440,21 @@ export const ShortcutCard = memo(function ShortcutCard({
               >
                 <Icon d={I.dup} size={18} />
               </button>
+              {/* DO-ALL (2026-12-02): share a copy of this reply
+                  with another user by email. */}
+              {onShare && (
+                <button
+                  type="button"
+                  aria-label={lang === "en" ? `Share ${item.title}` : `مشاركة ${item.title}`} data-tip={t("مشاركة الرد")}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onShare(item);
+                  }}
+                  className={iconBtn}
+                >
+                  <Icon d={Share2} size={18} />
+                </button>
+              )}
             </div>
           </div>
       {/* Attached image: a 16:9 thumb above the body — tap
@@ -15141,6 +15541,9 @@ function CompleteShortcutsPanel({
     [current, takenTriggersById],
   );
   const pct = total > 0 ? Math.round((withCount / total) * 100) : 100;
+  /* No replies at all — the Shortcuts view empty state already
+     explains things; "all done" would be wrong here. */
+  if (total === 0) return null;
   if (ordered.length === 0) {
     return (
       <div className="animate-card-in flex items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
@@ -15494,6 +15897,7 @@ function ShortcutsView({
   onSaveTrigger,
   onCreateShortcut,
   onPickTrigger,
+  onAddReply,
 }: {
   token: string;
   shortcuts: Shortcut[];
@@ -15512,6 +15916,10 @@ function ShortcutsView({
   /* Tapping a card row types its trigger into the search box,
      so the search box grows into that reply's preview. */
   onPickTrigger: (trigger: string) => void;
+  /* DO-ALL (2026-12-02): the empty state's first action — opens
+     the reply editor (a user with 0 replies has nothing to give
+     a trigger to yet). */
+  onAddReply?: () => void;
 }) {
   /* The starter-library picker lives at the bottom of this long
      view — the jump link below scrolls to it. Same queryKey as
@@ -15696,6 +16104,21 @@ function ShortcutsView({
               ? t("جرّب كلمة تانية، أو امسح البحث عشان تشوف كل الاختصارات.")
               : t("الاختصار كلمة قصيرة بتكتبها في البحث فتجيب الرد على طول. ضيف أول رد من الرئيسية، وبعدها ادّيله اختصار من هنا.")}
           </p>
+          {/* DO-ALL (2026-12-02): 0 shortcuts and 0 replies — the
+              empty state's one action opens the reply editor. */}
+          {!searching && onAddReply && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                aria-label={t("إضافة أول رد")}
+                onClick={onAddReply}
+                className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
+              >
+                <Icon d={I.plus} size={16} />
+                {t("أضف أول رد")}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <>

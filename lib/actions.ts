@@ -729,6 +729,185 @@ async function assertTriggerAvailable(
   }
 }
 
+/* Same check as assertTriggerAvailable, as a boolean — the share
+   actions need to KNOW whether a trigger is free for the recipient
+   (free → keep it on the copy, taken → leave the copy's trigger
+   empty) instead of throwing on a clash. */
+async function isTriggerFreeForUser(
+  ctx: Ctx,
+  userId: number,
+  trigger: string,
+  excludeId?: number,
+): Promise<boolean> {
+  if (trigger === "") return true;
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select({ id: schema.shortcuts.id })
+    .from(schema.shortcuts)
+    .where(
+      and(
+        eq(schema.shortcuts.userId, userId),
+        sql`lower(${schema.shortcuts.trigger}) = ${trigger.toLowerCase()}`,
+        isNull(schema.shortcuts.deletedAt),
+      ),
+    )
+    .limit(1);
+  const clash = rows[0];
+  return !clash || clash.id === excludeId;
+}
+
+/* ================= reply edit history (2026-12-02) =================
+   Saves the reply's CURRENT title/body/trigger as a version, then
+   prunes to the newest 20 versions per reply. THROWS when the
+   reply_versions table is missing (migration 0003 not applied yet)
+   — callers decide: updateShortcut catches and carries on with the
+   update (history is a bonus, never a blocker), while
+   restoreReplyVersion lets it throw BEFORE any write, so a restore
+   never half-applies. */
+const REPLY_VERSIONS_KEEP = 20;
+
+type ReplyVersionSource = {
+  id: number;
+  title: string;
+  body: string;
+  trigger: string;
+};
+
+async function saveReplyVersion(
+  ctx: Ctx,
+  reply: ReplyVersionSource,
+): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  await db.insert(schema.replyVersions).values({
+    replyId: reply.id,
+    title: reply.title,
+    body: reply.body,
+    trigger: reply.trigger ?? "",
+  });
+  /* Prune: keep the newest 20 (by created_at, then id for ties),
+     delete the rest. */
+  const kept = await db
+    .select({ id: schema.replyVersions.id })
+    .from(schema.replyVersions)
+    .where(eq(schema.replyVersions.replyId, reply.id))
+    .orderBy(desc(schema.replyVersions.createdAt), desc(schema.replyVersions.id))
+    .limit(REPLY_VERSIONS_KEEP);
+  const keptIds = new Set(kept.map((r) => r.id));
+  const all = await db
+    .select({ id: schema.replyVersions.id })
+    .from(schema.replyVersions)
+    .where(eq(schema.replyVersions.replyId, reply.id));
+  const stale = all.map((r) => r.id).filter((id) => !keptIds.has(id));
+  if (stale.length > 0) {
+    await db
+      .delete(schema.replyVersions)
+      .where(inArray(schema.replyVersions.id, stale));
+  }
+}
+
+/* ================= sharing between users — SEND A COPY ============
+   (2026-12-02, do-them-all pass). No live shared library, no
+   permissions model, no new tables: the sender's reply/folder is
+   copied server-side into the recipient's own library. The sender's
+   data is never modified. Trigger rule (strict): the copy keeps the
+   source trigger ONLY when it is free for the recipient; a clash
+   leaves the copy's trigger empty — never overwrites the
+   recipient's trigger. Media rows are copied by reference (same
+   Blob keys — shared storage, no re-upload). */
+async function copyReplyMediaTo(
+  ctx: Ctx,
+  fromShortcutId: number,
+  toShortcutId: number,
+  toUserId: number,
+): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.replyMedia)
+    .where(eq(schema.replyMedia.shortcutId, fromShortcutId));
+  for (const m of rows) {
+    await db.insert(schema.replyMedia).values({
+      shortcutId: toShortcutId,
+      userId: toUserId,
+      kind: m.kind,
+      blobUrl: m.blobUrl,
+      blobPathname: m.blobPathname,
+      contentType: m.contentType,
+      byteSize: m.byteSize,
+      width: m.width ?? null,
+      height: m.height ?? null,
+      durationMs: m.durationMs ?? null,
+    });
+  }
+}
+
+/* Copies one reply row into the recipient's library. folderId is
+   the recipient-side folder (null = top level); category follows
+   the folder name, or the source category at the top level. */
+async function copyReplyToUser(
+  ctx: Ctx,
+  src: ShortcutRow,
+  recipientId: number,
+  folderId: number | null,
+  category: string,
+): Promise<number> {
+  const db = ctx.db<typeof schema>();
+  const siblings = await db
+    .select({ sortOrder: schema.shortcuts.sortOrder })
+    .from(schema.shortcuts)
+    .where(
+      and(
+        eq(schema.shortcuts.userId, recipientId),
+        folderId
+          ? eq(schema.shortcuts.folderId, folderId)
+          : isNull(schema.shortcuts.folderId),
+      ),
+    );
+  const sortOrder =
+    siblings.reduce((m, s) => Math.max(m, s.sortOrder), -1) + 1;
+  const trigger = (src.trigger ?? "").trim();
+  const keepTrigger = await isTriggerFreeForUser(ctx, recipientId, trigger);
+  const result = await db
+    .insert(schema.shortcuts)
+    .values({
+      userId: recipientId,
+      title: src.title,
+      body: src.body,
+      category,
+      tags: src.tags ?? "",
+      trigger: keepTrigger ? trigger : "",
+      extShortcut: src.extShortcut ?? "",
+      source: src.source ?? "",
+      folderId,
+      sortOrder,
+      pinned: false,
+      favorite: false,
+      usageCount: 0,
+    })
+    .returning();
+  const row = result[0];
+  if (!row) throw new Error("share: insert returned no rows");
+  await copyReplyMediaTo(ctx, src.id, row.id, recipientId);
+  return row.id;
+}
+
+/* Looks up the recipient account by email (normalized the same way
+   every entry point does). Throws a readable error when no account
+   has that email. */
+async function requireRecipientByEmail(ctx: Ctx, rawEmail: string) {
+  const db = ctx.db<typeof schema>();
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) throw new Error("الإيميل ده مش صحيح — اتأكد منه وحاول تاني");
+  const rows = await db
+    .select()
+    .from(schema.users)
+    .where(eq(schema.users.email, email))
+    .limit(1);
+  const recipient = rows[0];
+  if (!recipient) throw new Error("مفيش حساب بالإيميل ده");
+  return recipient;
+}
+
 /* ================= reply media (Vercel Blob) =================
    One image per reply. IMAGES ONLY — video was cancelled by the
    owner 2026-11-26. The bytes live in Vercel Blob (public URLs);
@@ -2588,6 +2767,14 @@ export const Actions = {
       const current = await requireOwnedShortcut(ctx, me.id, args.id);
       const trigger = normalizeTrigger(args.trigger);
       await assertTriggerAvailable(ctx, me.id, trigger, args.id);
+      /* Edit history: snapshot the CURRENT row before it changes.
+         A missing reply_versions table (migration 0003 not applied
+         yet) must NEVER break the update — log and carry on. */
+      try {
+        await saveReplyVersion(ctx, current);
+      } catch (e) {
+        console.error("[reply-versions] save failed, update continues:", e);
+      }
       const patch: {
         title: string;
         body: string;
@@ -2641,6 +2828,183 @@ export const Actions = {
         .where(eq(schema.shortcuts.id, args.id));
       ctx.invalidateKeys("shortcuts");
       return { ok: true };
+    },
+  }),
+
+  listReplyVersions: defineAction({
+    description: "Lists the saved pre-edit versions of one of the signed-in user's own replies, newest first. Empty until the reply has been edited once; throws a readable error when the history table is missing (migration 0003 not applied yet).",
+    request: z.object({ token: z.string(), id: z.number().int().positive() }),
+    response: z.object({
+      versions: z.array(
+        z.object({
+          id: z.number(),
+          title: z.string(),
+          body: z.string(),
+          trigger: z.string(),
+          createdAt: z.string(),
+        }),
+      ),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireUser(ctx, args.token);
+      await requireOwnedShortcut(ctx, me.id, args.id);
+      let rows;
+      try {
+        rows = await db
+          .select()
+          .from(schema.replyVersions)
+          .where(eq(schema.replyVersions.replyId, args.id))
+          .orderBy(desc(schema.replyVersions.createdAt), desc(schema.replyVersions.id));
+      } catch {
+        throw new Error("النسخ السابقة مش متاحة دلوقتي — لسه التحديث بتاعها ما اتطبّقش");
+      }
+      return {
+        versions: rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          body: r.body,
+          trigger: r.trigger ?? "",
+          createdAt: r.createdAt.toISOString(),
+        })),
+      };
+    },
+  }),
+
+  restoreReplyVersion: defineAction({
+    description: "Restores one saved version onto the reply: the CURRENT text is saved as a version first (so the restore itself is undoable), then the version's title/body/trigger replace the reply's. The restored trigger must still be free for this user. Fails cleanly with no partial write when the history table is missing.",
+    request: z.object({
+      token: z.string(),
+      id: z.number().int().positive(),
+      versionId: z.number().int().positive(),
+    }),
+    response: okResponse,
+    handler: async (ctx, args): Promise<z.infer<typeof okResponse>> => {
+      const db = ctx.db<typeof schema>();
+      const me = await requireUser(ctx, args.token);
+      const current = await requireOwnedShortcut(ctx, me.id, args.id);
+      /* Read the version first — and save the current text BEFORE
+         any write. Either step throwing (missing table, missing
+         version) aborts the restore with nothing changed. */
+      let version;
+      try {
+        const rows = await db
+          .select()
+          .from(schema.replyVersions)
+          .where(
+            and(
+              eq(schema.replyVersions.id, args.versionId),
+              eq(schema.replyVersions.replyId, args.id),
+            ),
+          )
+          .limit(1);
+        version = rows[0];
+      } catch {
+        throw new Error("النسخ السابقة مش متاحة دلوقتي — لسه التحديث بتاعها ما اتطبّقش");
+      }
+      if (!version) throw new Error("النسخة دي مش موجودة");
+      const trigger = normalizeTrigger(version.trigger);
+      /* Availability is checked BEFORE saving the current version,
+         so a refused restore (trigger taken) writes nothing at all
+         — no reply change and no stray history row. */
+      await assertTriggerAvailable(ctx, me.id, trigger, args.id);
+      try {
+        await saveReplyVersion(ctx, current);
+      } catch {
+        throw new Error("النسخ السابقة مش متاحة دلوقتي — لسه التحديث بتاعها ما اتطبّقش");
+      }
+      await db
+        .update(schema.shortcuts)
+        .set({
+          title: version.title,
+          body: version.body,
+          trigger,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.shortcuts.id, args.id));
+      ctx.invalidateKeys("shortcuts");
+      return { ok: true };
+    },
+  }),
+
+  shareReply: defineAction({
+    description: "Sends a COPY of one of the signed-in user's own replies into another account's library (by email). The copy lands at the recipient's top level with fresh usage counters; its trigger is kept only when free for the recipient. The sender's reply is never modified.",
+    request: z.object({
+      token: z.string(),
+      id: z.number().int().positive(),
+      email: z.string().trim().max(200),
+    }),
+    response: z.object({ ok: z.literal(true), copied: z.number() }),
+    async handler(ctx, args) {
+      const me = await requireUser(ctx, args.token);
+      const src = await requireOwnedShortcut(ctx, me.id, args.id);
+      const recipient = await requireRecipientByEmail(ctx, args.email);
+      await copyReplyToUser(ctx, src, recipient.id, null, src.category ?? "عام");
+      return { ok: true as const, copied: 1 };
+    },
+  }),
+
+  shareFolder: defineAction({
+    description: "Sends a COPY of one of the signed-in user's own folders — the folder plus all its non-deleted replies — into another account's library (by email). The copy lands at the recipient's top level; each reply's trigger is kept only when free for the recipient. The sender's folder and replies are never modified.",
+    request: z.object({
+      token: z.string(),
+      id: z.number().int().positive(),
+      email: z.string().trim().max(200),
+    }),
+    response: z.object({ ok: z.literal(true), copied: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireUser(ctx, args.token);
+      const src = await requireOwnedFolder(ctx, me.id, args.id);
+      const recipient = await requireRecipientByEmail(ctx, args.email);
+      /* Folder copy at the recipient's top level: same name/icon/
+         source/description, but a normal folder (never a source
+         main folder) and unpinned. */
+      const siblings = await db
+        .select({ sortOrder: schema.folders.sortOrder })
+        .from(schema.folders)
+        .where(
+          and(
+            eq(schema.folders.userId, recipient.id),
+            isNull(schema.folders.parentId),
+          ),
+        );
+      const folderSortOrder =
+        siblings.reduce((m, s) => Math.max(m, s.sortOrder), -1) + 1;
+      const folderResult = await db
+        .insert(schema.folders)
+        .values({
+          userId: recipient.id,
+          name: src.name,
+          icon: src.icon ?? null,
+          iconColor: src.iconColor ?? null,
+          source: src.source ?? "",
+          isSourceMain: false,
+          parentId: null,
+          pinned: false,
+          description: src.description ?? null,
+          sortOrder: folderSortOrder,
+        })
+        .returning();
+      const folder = folderResult[0];
+      if (!folder) throw new Error("share: folder insert returned no rows");
+      const replies = await db
+        .select()
+        .from(schema.shortcuts)
+        .where(
+          and(
+            eq(schema.shortcuts.userId, me.id),
+            eq(schema.shortcuts.folderId, src.id),
+            isNull(schema.shortcuts.deletedAt),
+          ),
+        )
+        .orderBy(asc(schema.shortcuts.sortOrder), asc(schema.shortcuts.id));
+      let copied = 0;
+      for (const r of replies) {
+        await copyReplyToUser(ctx, r, recipient.id, folder.id, src.name);
+        copied += 1;
+      }
+      return { ok: true as const, copied };
     },
   }),
 

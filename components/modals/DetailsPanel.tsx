@@ -9,6 +9,7 @@
    imports this file statically), so it costs nothing at eval time. */
 
 import { useEffect, useRef, useState } from "react";
+import { api } from "../api";
 import { COPY_FILL_NOTE, copyButtonLabels } from "../copy-media";
 import {
   I,
@@ -100,10 +101,48 @@ export function DetailsPanel({
   };
   const copiedTimer = useRef<number | undefined>(undefined);
   const fillTimer = useRef<number | undefined>(undefined);
+  /* Edit history («نسخ سابقة», do-them-all 2026-12-02): previous
+     snapshots of this reply, newest first. The session token lives
+     in the same storage App.tsx uses ("is-session-token"). A failed
+     list (history table not migrated yet) shows a quiet muted note
+     — never a crash. Restoring invalidates "shortcuts" on the
+     server, so the panel's item refreshes from the refetch. */
+  type ReplyVersion = { id: number; title: string; body: string; trigger: string; createdAt: string };
+  const [versions, setVersions] = useState<ReplyVersion[] | null>(null);
+  const [versionsFailed, setVersionsFailed] = useState(false);
+  const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [restoredMsg, setRestoredMsg] = useState(false);
+  const restoredTimer = useRef<number | undefined>(undefined);
+  const loadVersions = async () => {
+    let token: string | null = null;
+    try {
+      token =
+        window.localStorage.getItem("is-session-token") ??
+        window.sessionStorage.getItem("is-session-token");
+    } catch {
+      token = null;
+    }
+    if (!token) return;
+    try {
+      const res = await api.listReplyVersions({ token, id: item.id });
+      setVersions(res.versions);
+      setVersionsFailed(false);
+    } catch {
+      setVersions(null);
+      setVersionsFailed(true);
+    }
+  };
+  useEffect(() => {
+    setVersions(null);
+    setVersionsFailed(false);
+    void loadVersions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id]);
   useEffect(
     () => () => {
       window.clearTimeout(copiedTimer.current);
       window.clearTimeout(fillTimer.current);
+      window.clearTimeout(restoredTimer.current);
     },
     [],
   );
@@ -368,6 +407,76 @@ export function DetailsPanel({
           variant="field"
           subject={item.title}
         />
+      </div>
+
+      {/* Edit history — previous versions of this reply, newest
+          first, each restorable. Restoring saves the current text
+          as a version first, so it stays undoable. */}
+      <div className="mt-5 border-t border-[var(--border)] pt-4">
+        <p className="mb-2 text-[13px] font-bold text-[var(--dim)]">نسخ سابقة</p>
+        {versionsFailed ? (
+          <p className="text-[12.5px] text-[var(--faint)]">النسخ السابقة مش متاحة دلوقتي</p>
+        ) : versions === null ? (
+          <p className="text-[12.5px] text-[var(--faint)]">بيحمّل النسخ…</p>
+        ) : versions.length === 0 ? (
+          <p className="text-[12.5px] text-[var(--faint)]">لسه مفيش نسخ سابقة — أول نسخة هتتحفظ مع أول تعديل للرد</p>
+        ) : (
+          <ul className="space-y-2">
+            {versions.map((v) => (
+              <li
+                key={v.id}
+                className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] p-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold">{v.title}</p>
+                    <p className="text-[12px] text-[var(--faint)]">{fmt(v.createdAt)}</p>
+                    <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-[12.5px] leading-relaxed text-[var(--dim)]">
+                      {v.body}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={restoringId !== null}
+                    onClick={async () => {
+                      let token: string | null = null;
+                      try {
+                        token =
+                          window.localStorage.getItem("is-session-token") ??
+                          window.sessionStorage.getItem("is-session-token");
+                      } catch {
+                        token = null;
+                      }
+                      if (!token) return;
+                      setRestoringId(v.id);
+                      try {
+                        await api.restoreReplyVersion({ token, id: item.id, versionId: v.id });
+                        setRestoredMsg(true);
+                        window.clearTimeout(restoredTimer.current);
+                        restoredTimer.current = window.setTimeout(() => setRestoredMsg(false), 2500);
+                        await loadVersions();
+                      } catch {
+                        /* Restore failed (table missing / trigger
+                           taken) — the server changed nothing; the
+                           panel stays as it is. */
+                      } finally {
+                        setRestoringId(null);
+                      }
+                    }}
+                    className="lux-btn shrink-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] font-bold text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)] disabled:opacity-50"
+                  >
+                    {restoringId === v.id ? "بيستعيد…" : "استعادة"}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {restoredMsg && (
+          <p className="mt-2 text-[12.5px] font-bold text-[var(--success,green)]" role="status">
+            تمت الاستعادة ✓
+          </p>
+        )}
       </div>
     </div>
   );
