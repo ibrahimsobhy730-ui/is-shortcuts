@@ -8479,6 +8479,39 @@ function Workspace({
                 {t("أضف الاكستنشن")}
               </button>
             </span>
+            {/* Explainer medallion — «شاهد شرح الموقع» (owner picked
+                shape 2 «الميدالية», 2026-12-02): a 60px royal-blue
+                medallion with a filled white play triangle, glow
+                pulse + rotating light arc, beside the ONE extension
+                button. Clicking scrolls to #home-explainer below
+                (switching to the default view first if the section
+                is not on the page). The extension button above is
+                untouched — still the only extension entry point. */}
+            <button
+              type="button"
+              aria-label={lang === "en" ? "Watch the site tour" : "شاهد شرح الموقع"}
+              data-tip={lang === "en" ? "Watch the site tour — video 3:14" : "شاهد شرح الموقع — فيديو ٣:١٤"}
+              onClick={() => {
+                const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                const go = () => document.getElementById("home-explainer")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+                if (document.getElementById("home-explainer")) go();
+                else {
+                  setView("default");
+                  window.setTimeout(go, 120);
+                }
+              }}
+              className="lux-btn explainer-medallion-btn"
+            >
+              <span className="explainer-medallion" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style={{ display: "block" }}>
+                  <path d="M8 5.5v13a1 1 0 0 0 1.53.85l10.2-6.5a1 1 0 0 0 0-1.7L9.53 4.65A1 1 0 0 0 8 5.5z" />
+                </svg>
+              </span>
+              <span className="explainer-medallion-text">
+                <span className="explainer-medallion-title">{lang === "en" ? "Watch the site tour" : "شاهد شرح الموقع"}</span>
+                <span className="explainer-medallion-sub">{lang === "en" ? "Video 3:14 — everything about the site" : "فيديو 3:14 — كل حاجة عن الموقع"}</span>
+              </span>
+            </button>
           </div>
         </section>
 

@@ -5384,6 +5384,88 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
   }
 }
 
+/* ---- 1b) Explainer medallion — the «شاهد شرح الموقع» entry in the
+   home hero banner, beside the ONE extension button (owner picked
+   shape 2 «الميدالية», 2026-12-02): a 60px royal-blue medallion
+   with a filled white play triangle, a slow glow pulse and a
+   rotating light arc around it. Transform / opacity only, so it
+   costs nothing; the arc is a border arc on the medallion's own
+   ::before. Text uses the theme vars so it reads in light and
+   dark; the royal blue works on both. ---- */
+.explainer-medallion-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 2px 2px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+}
+.explainer-medallion {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
+  box-shadow: 0 0 26px rgb(59 130 246 / 0.8);
+  animation: explainer-glow 2s ease-in-out infinite;
+}
+.explainer-medallion::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: #60a5fa;
+  border-right-color: rgb(96 165 250 / 0.45);
+  animation: explainer-spin 2.8s linear infinite;
+  pointer-events: none;
+}
+@keyframes explainer-glow {
+  0%, 100% { box-shadow: 0 0 20px rgb(59 130 246 / 0.65); }
+  50% { box-shadow: 0 0 34px rgb(59 130 246 / 1); }
+}
+@keyframes explainer-spin { to { transform: rotate(360deg); } }
+.explainer-medallion-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.explainer-medallion-title {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--text);
+  white-space: nowrap;
+}
+.explainer-medallion-sub {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--accent);
+  white-space: nowrap;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .explainer-medallion-btn:hover .explainer-medallion {
+    transform: translateY(-1px);
+    box-shadow: 0 0 34px rgb(59 130 246 / 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .explainer-medallion,
+  .explainer-medallion::before {
+    animation: none;
+  }
+}
+
 /* ---- 2) Selection states, sharpened. The active tree row
    keeps its selected ground and gains a crisp accent edge on
    its leading side, so «where am I» reads at a glance; rows
