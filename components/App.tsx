@@ -9885,6 +9885,47 @@ function Workspace({
         </section>
         )}
 
+        {/* Site explainer — «شاهد شرح الموقع»: the approved v6
+            walkthrough video (3:14, Arabic voiceover, Helio ar_EG),
+            embedded 2026-12-02. Same card pattern as #home-extension
+            above; home chrome only — it must not leak onto the
+            Shortcuts / Trash views. */}
+        {view === "default" && (
+        <section id="home-explainer" className="elev-card mt-6 scroll-mt-24 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]" aria-label={lang === "en" ? "Watch the site tour" : "شاهد شرح الموقع"}>
+          <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+            <div className="flex items-center gap-3">
+              <span className="folder-bar-icon">
+                <Icon d={I.play} size={20} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[17px] font-extrabold leading-snug">{lang === "en" ? "Watch the site tour" : "شاهد شرح الموقع"}</span>
+                <span className="block text-[13px] leading-relaxed text-[var(--dim)]">
+                  {lang === "en"
+                    ? "The whole site in one video — search and copy, folders, shortcuts, sharing and notifications, and the extension."
+                    : "الموقع كله في فيديو واحد — البحث والنسخ، المجلدات، الاختصارات، المشاركة والإشعارات، والاكستنشن."}
+                </span>
+              </span>
+              <span dir="ltr" className="hidden shrink-0 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 font-mono text-[11px] font-bold text-[var(--dim)] sm:block">
+                3:14
+              </span>
+            </div>
+          </div>
+          <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+            <video
+              controls
+              preload="metadata"
+              poster="/site-explainer-poster.jpg"
+              src="/site-explainer.mp4"
+              className="aspect-video w-full rounded-[14px] border border-[var(--border)] bg-black"
+              aria-label={lang === "en" ? "Site explainer video — 3 minutes 14 seconds" : "فيديو شرح الموقع — ٣ دقايق و١٤ ثانية"}
+            />
+            <p className="mt-2 text-center text-[12.5px] font-bold text-[var(--dim)]">
+              {lang === "en" ? "3:14 — Arabic voiceover" : "٣:١٤ — تعليق صوتي عربي"}
+            </p>
+          </div>
+        </section>
+        )}
+
         {/* Tools — one tidy card holding backup & import: its icon
             tile, title and hint chip, a short description, and its
             actions in one aligned row, so the whole place reads at
