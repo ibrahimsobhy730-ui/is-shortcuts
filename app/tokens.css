@@ -1160,6 +1160,75 @@ body:has(.sidebar-resize-active) { cursor: col-resize; user-select: none; }
     color-mix(in srgb, var(--success) 86%, #000 14%) 100%);
   color: var(--success-ink);
 }
+
+/* ============================================================
+   ROYAL LUX — «ذهبي ملكي» (owner pick 2026-12-03 18:20 EET,
+   amended 18:21: the HUE follows the user's chosen accent —
+   never a fixed gold hex). Same SHAPE as style1 (rich 3-stop
+   gradient + fine light ring + soft static glow); the stops
+   derive from --accent / --accent-strong via color-mix, so
+   amber reads gold, violet reads violet, royal reads royal.
+   Custom properties resolve lazily, so these track any of the
+   12 accents in both themes. Applied ONLY to: the toolbar
+   «مجلد جديد» pill, the collapsed-rail «اختصار جديد» button,
+   and the dashed add card. No animations — transform/opacity
+   only (the rail reuses the existing .btn-lux sheen sweep).
+   ============================================================ */
+:root, :root[data-theme="light"] {
+  --rl-hi: color-mix(in srgb, var(--accent-strong) 72%, #ffffff);
+  --rl-mid: var(--accent);
+  --rl-lo: color-mix(in srgb, var(--accent-strong) 72%, #000000);
+  --rl-ring: color-mix(in srgb, var(--accent-strong) 55%, #ffffff);
+}
+:root[data-theme="dark"] {
+  --rl-hi: color-mix(in srgb, var(--accent-strong) 55%, #ffffff);
+  --rl-mid: var(--accent);
+  --rl-lo: color-mix(in srgb, var(--accent-strong) 60%, #000000);
+  --rl-ring: color-mix(in srgb, var(--accent-strong) 45%, #ffffff);
+}
+.royal-lux-pill {
+  background: linear-gradient(135deg, var(--rl-hi) 0%, var(--rl-mid) 42%, var(--rl-lo) 100%);
+  color: var(--accent-ink);
+  border: 1px solid var(--rl-ring);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent),
+    0 10px 30px color-mix(in srgb, var(--accent-strong) 42%, transparent);
+}
+@media (hover: hover) {
+  .royal-lux-pill:hover { filter: brightness(1.07); }
+}
+/* Rail: keep .btn-lux (sheen sweep + press) and override only the
+   fill + glow with the royal gradient. Specificity (0,2,0) beats
+   .btn-lux (0,1,0). */
+.btn-lux.royal-lux-rail {
+  background: linear-gradient(160deg, var(--rl-hi) 0%, var(--rl-mid) 45%, var(--rl-lo) 100%);
+  color: var(--accent-ink);
+  border: 1px solid var(--rl-ring);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent),
+    0 8px 24px color-mix(in srgb, var(--accent-strong) 40%, transparent);
+}
+/* Add card: dashed accent border, soft accent tint, accent ring
+   + title; the hint stays a muted accent-tinted dim. */
+.royal-lux-addcard {
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.royal-lux-addcard:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.royal-lux-addcard .rl-plus {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.royal-lux-addcard .rl-title { color: var(--accent-strong); }
+.royal-lux-addcard .rl-hint { color: color-mix(in srgb, var(--accent) 55%, var(--dim)); }
+
 /* أي زر رئيسي آخر بملء التمييز المسطح يرث التدرّج والتوهّج */
 
 @media (hover: hover) {
@@ -5512,6 +5581,40 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
   font-weight: 800;
   font-family: ui-monospace, monospace;
 }
+/* ---- MOBILE FIX (2026-12-03): at phone widths the centered 60px
+   play circle sat on top of the poster's centered title («إضافة IS
+   [▶] cuts للمتصفح» at 390px). On small screens the play button
+   shrinks to 40px and docks to the poster's bottom PHYSICAL left
+   corner, so the title, subtitle and center pill all stay fully
+   visible (bottom-center still covered the pill, and the
+   inline-start corner collided with the duration badge — the badge
+   carries dir="ltr" so it always sits at the physical right).
+   Desktop keeps the centered 60px medallion. ---- */
+@media (max-width: 640px) {
+  .video-facade-play {
+    direction: ltr;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding-bottom: 8px;
+    padding-inline-start: 12px;
+  }
+  .video-facade .explainer-medallion {
+    width: 40px;
+    height: 40px;
+  }
+}
+/* ---- MOBILE FIX (2026-12-03): scroll fade for the editor's
+   horizontal scrollers — a soft fade on the inline-end edge (left
+   in RTL, right in LTR) hints that more items hide off-screen, so
+   a cut-off row no longer looks broken. ---- */
+.scroll-fade-end {
+  mask-image: linear-gradient(to right, transparent 0, #000 26px);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26px);
+}
+[dir="ltr"] .scroll-fade-end {
+  mask-image: linear-gradient(to left, transparent 0, #000 26px);
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 26px);
+}
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .video-facade:hover .explainer-medallion {
     transform: scale(1.07);
@@ -5634,13 +5737,16 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
   #folder-pill-row .lux-btn[aria-pressed="true"] .pill-folder-icon { animation: none; }
 }
 
-/* ---- Decisions (2026-12-01): the header language switcher
-   hides below 360px — it is the least-used header control on a
-   tiny screen and the site defaults to Arabic. Hiding it frees
-   the ~90px that overflowed at 320px. Palette and the
-   appearance popover stay visible. ---- */
-@media (max-width: 359px) {
-  .hide-below-360 {
+/* ---- Decisions (2026-12-01, threshold raised 2026-12-03): the
+   header language switcher hides below 400px — it is the
+   least-used header control on a tiny screen and the site defaults
+   to Arabic. Hiding it frees the ~90px that overflowed at 320px
+   (and, measured 2026-12-03, the header row is a fixed 371px so
+   it still overflowed at 360–375px with the old 360px threshold,
+   clipping the avatar). Palette and the appearance popover stay
+   visible. ---- */
+@media (max-width: 399px) {
+  .hide-below-400 {
     display: none !important;
   }
 }

@@ -57,6 +57,7 @@ export function EditorModal({
   takenTriggers = [],
   initialFolderId,
   initialTitle,
+  initialFocusField,
   onClose,
   onSaved,
 }: {
@@ -73,6 +74,9 @@ export function EditorModal({
      nothing: the new-reply editor opens with it already typed, so
      creating the missing reply is one step, not a retype. */
   initialTitle?: string;
+  /* FOLDER-ADD (2026-12-03): open with a field focused — the card
+     ⋯ menu's shortcut entry opens the editor on the trigger field. */
+  initialFocusField?: "trigger";
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -144,6 +148,13 @@ export function EditorModal({
   const [trigger, setTrigger] = useState(
     item?.trigger ?? draft?.trigger ?? "",
   );
+  /* FOLDER-ADD (2026-12-03): focus the trigger field on open when
+     asked — the editor is also opened from the card menu for the
+     trigger alone. Runs once on mount; no other opener changes. */
+  const triggerInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (initialFocusField === "trigger") triggerInputRef.current?.focus();
+  }, [initialFocusField]);
   /* Live trigger suggestions — the easiest free triggers for this
      reply, following the typed text as it changes (same engine as
      the inline pill editor). One tap fills the field. */
@@ -707,6 +718,7 @@ export function EditorModal({
               <div className="block">
                 {labelWithIcon(I.shortcut, "الاختصار داخل الموقع (اختياري)")}
                 <input
+                  ref={triggerInputRef}
                   aria-label="الاختصار داخل الموقع"
                   dir="auto"
                   value={trigger}

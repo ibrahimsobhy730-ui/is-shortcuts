@@ -3956,6 +3956,9 @@ function Workspace({
     item: Shortcut | null;
     presetFolderId?: number | null;
     presetTitle?: string;
+    /* FOLDER-ADD (2026-12-03): open with a field focused — the card
+       ⋯ menu's shortcut entry opens the editor on the trigger. */
+    focusField?: "trigger";
   }>({
     open: false,
     item: null,
@@ -5331,6 +5334,16 @@ function Workspace({
     () => foldersQuery.data?.folders ?? [],
     [foldersQuery.data],
   );
+  /* MOBILE FIX (2026-12-03): a failed library load used to look
+     exactly like an empty library — the hero said «0 رد في 0 مجلد»
+     and the «الكل» pill said 0, with no error anywhere on the home
+     path. isError is a settled state (never true while pending), so
+     this can never flash during load. */
+  const libraryError = shortcutsQuery.isError || foldersQuery.isError;
+  const retryLibrary = () => {
+    void shortcutsQuery.refetch();
+    void foldersQuery.refetch();
+  };
   const folderById = useMemo(
     () => new Map(folders.map((f) => [f.id, f])),
     [folders],
@@ -6598,6 +6611,10 @@ function Workspace({
         opts: {
           active?: boolean;
           filled?: boolean;
+          /* ROYAL LUX (2026-12-03): the collapsed-rail «اختصار
+             جديد» button gets the royal gradient (hue follows
+             the accent) while keeping .btn-lux's sheen + press. */
+          royal?: boolean;
           tip?: string;
           /* A crafted mark instead of a Lucide glyph (the sources'
              real brand marks) — rendered in the same 19px slot. */
@@ -6623,7 +6640,7 @@ function Workspace({
               : opts.active
                 ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                 : "text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
-          }`}
+          }${opts.royal ? " royal-lux-rail" : ""}`}
         >
           {opts.glyph ?? <Icon d={icon} size={20} />}
           <span className="flex h-[26px] w-full items-start justify-center overflow-hidden text-center text-[10px] font-semibold leading-[13px]">
@@ -6660,8 +6677,15 @@ function Workspace({
             tip: t("توسيع القائمة الجانبية — أو اسحب حافتها لأي عرض"),
             onClick: () => setRail(false),
           })}
-          {railBtn("rail-new", I.plus, t("جديد"), {
+          {/* RAIL-LABEL (2026-12-03, owner: «شوف المناسب»): the
+              collapsed-rail gold button keeps its action (opens the
+              reply editor — a shortcut cannot exist without a
+              reply, and the editor sets both together), but its
+              label is «اختصار جديد» now, matching the expanded
+              sidebar's button and its own tooltip. */}
+          {railBtn("rail-new", I.plus, t("اختصار جديد"), {
             filled: true,
+            royal: true,
             tip: t("إضافة اختصار جديد إلى مكتبتك"),
             onClick: () => setEditor({ open: true, item: null }),
           })}
@@ -7292,6 +7316,21 @@ function Workspace({
     (s: Shortcut) => setEditor({ open: true, item: s }),
     [],
   );
+  /* FOLDER-ADD (2026-12-03): one stable opener for the dashed add
+     card (folder view + every «الكل» group) — same editor, pre-set
+     to that folder. */
+  const openNewReplyIn = useCallback(
+    (folderId: number | null) => setEditor({ open: true, item: null, presetFolderId: folderId }),
+    [],
+  );
+  /* FOLDER-ADD (2026-12-03): the card ⋯ menu's shortcut entry —
+     opens the editor with the trigger field focused, so adding a
+     trigger is one tap from the card menu too (the pill itself
+     already edits the trigger inline). */
+  const cardOnEditTrigger = useCallback(
+    (s: Shortcut) => setEditor({ open: true, item: s, focusField: "trigger" }),
+    [],
+  );
   const cardOnDuplicate = useCallback(
     (s: Shortcut) => duplicateMut.mutate(s.id),
     [duplicateMut.mutate],
@@ -7383,6 +7422,7 @@ function Workspace({
         onPin={cardOnPin}
         onFavorite={cardOnFavorite}
         onEdit={cardOnEdit}
+        onEditTrigger={cardOnEditTrigger}
         onDuplicate={cardOnDuplicate}
         onDelete={cardOnDelete}
         onPreview={cardOnPreview}
@@ -7405,6 +7445,7 @@ function Workspace({
       cardOnDelete,
       cardOnDuplicate,
       cardOnEdit,
+      cardOnEditTrigger,
       cardOnFavorite,
       cardOnMove,
       cardOnPin,
@@ -8184,10 +8225,11 @@ function Workspace({
               </div>
             )}
           </div>
-          {/* Decisions (2026-12-01): the language switcher hides
-              below 360px (hide-below-360) — the 320px header
-              overflow fix. The auth page keeps its own switch. */}
-          <LangToggle className="hide-below-360" />
+          {/* Decisions (2026-12-01, threshold raised 2026-12-03): the language switcher hides
+              below 400px (hide-below-400) — the 320px header
+              overflow fix, extended to 360–375px where the fixed
+              371px row still clipped the avatar. The auth page keeps its own switch. */}
+          <LangToggle className="hide-below-400" />
           {/* Notifications bell (2026-12-02): in-site share
               alerts — the badge shows only when there are unread
               ones. Same popover pattern as the account menu. */}
@@ -8500,7 +8542,20 @@ function Workspace({
         <section className="verse-hero animate-rise relative z-[31] mt-6 flex flex-col items-center text-center lg:mt-7">
           {searchBox(true)}
           <p className="hero-counter mt-3">
-            {lang === "en"
+            {libraryError ? (
+              <>
+                <span className="font-bold text-[var(--danger)]">{t("حصلت مشكلة في التحميل")}</span>
+                {" — "}
+                <button
+                  type="button"
+                  aria-label={t("إعادة المحاولة")} data-tip={lang === "en" ? "Reload your replies" : "إعادة تحميل اختصاراتك"}
+                  onClick={retryLibrary}
+                  className="lux-btn font-bold text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-strong)]"
+                >
+                  {t("حاول تاني")}
+                </button>
+              </>
+            ) : lang === "en"
               ? `${shortcuts.length} replies in ${folderCount} folders — search right here, and copy any reply in one click.`
               : `${shortcuts.length} رد في ${folderCount} مجلد — دوّر من هنا، وانسخ أي رد بضغطة واحدة.`}
           </p>
@@ -8567,14 +8622,25 @@ function Workspace({
         {/* Toolbar: add buttons, folder chips, sort views */}
         <section className="pt-6">
           <div className="flex flex-wrap items-center gap-2">
+            {/* TOOLBAR-NEWFOLDER (2026-12-03, owner order — supersedes
+                the 2026-12-02 «خلاص سيبه زي ما هو» cancellation for
+                this button): the gold home-toolbar button is a NEW
+                FOLDER button now, same action as the sidebar's
+                «مجلد جديد» (open the library tree + start a
+                top-level folder). It no longer opens the reply
+                editor — new replies are added from each folder's
+                own «رد جديد هنا» / dashed add card. */}
             <button
               type="button"
-              aria-label={t("إضافة اختصار جديد")} data-tip={t("إضافة اختصار جديد إلى مكتبتك")}
-              onClick={() => setEditor({ open: true, item: null })}
-              className="lux-btn flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
+              aria-label={t("مجلد جديد في المستوى الرئيسي")} data-tip={t("إنشاء مجلد جديد في المستوى الرئيسي")}
+              onClick={() => {
+                setTreeOpen((p) => ({ ...p, "g:library": true }));
+                setCreatingIn({ parent: null });
+              }}
+              className="lux-btn royal-lux-pill flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-6 py-3 font-bold text-[var(--accent-ink)]"
             >
-              <Icon d={I.plus} size={18} />
-              {t("جديد")}
+              <Icon d={FolderPlus} size={18} />
+              {t("مجلد جديد")}
             </button>
             {/* Bulk add lives in the sidebar («إضافة جماعية») — no
                 second button here. */}
@@ -9842,6 +9908,16 @@ function Workspace({
                                 no data or order changes. */}
                             <ul className={listUlClass}>
                               {(groupOpen.has(g.name) ? g.items : g.items.slice(0, 3)).map(renderCard)}
+                              {/* FOLDER-ADD (2026-12-03): every «الكل»
+                                  group ends with its own add card —
+                                  the group had no way to add a reply
+                                  without opening the folder first. */}
+                              <AddReplyCard
+                                folderId={gFolderId}
+                                folderName={gFolder ? g.name : null}
+                                density={density}
+                                onAdd={openNewReplyIn}
+                              />
                             </ul>
                             {g.items.length > 3 && (
                               <button
@@ -9868,6 +9944,19 @@ function Workspace({
               ) : (
                 <ul className={listUlClass}>
                   {visibleItems.map(renderCard)}
+                  {/* FOLDER-ADD (2026-12-03): the folder view's grid
+                      ends with an add card — the toolbar button is
+                      at the top, so a non-empty folder had no add
+                      entry at the bottom. Only in a real folder
+                      view (never search / favorites / smart views). */}
+                  {inFolderView && activeFolder && (
+                    <AddReplyCard
+                      folderId={activeFolder.id}
+                      folderName={activeFolder.name}
+                      density={density}
+                      onAdd={openNewReplyIn}
+                    />
+                  )}
                 </ul>
               )}
               {visibleCount < displayList.length && (
@@ -10242,6 +10331,7 @@ function Workspace({
           takenTriggers={takenTriggersById.get(editor.item?.id ?? -1) ?? EMPTY_TRIGGERS}
           initialFolderId={editor.presetFolderId}
           initialTitle={editor.presetTitle}
+          initialFocusField={editor.focusField}
 
           onClose={() => setEditor({ open: false, item: null })}
           onSaved={() => {
@@ -10725,6 +10815,13 @@ function Workspace({
                   <button key="view" type="button" role="menuitem" aria-label="عرض ردود المجلد" onClick={() => { goCategory(node.label); close(); }} className={itemCls}>
                     <Icon d={I.eye} size={16} />
                     عرض ردود المجلد
+                  </button>,
+                  // FOLDER-ADD (2026-12-03): add a reply to this
+                  // folder straight from its menu — same editor,
+                  // pre-set to this folder.
+                  <button key="newreply" type="button" role="menuitem" aria-label="رد جديد هنا" onClick={() => { setEditor({ open: true, item: null, presetFolderId: fid }); close(); }} className={itemCls}>
+                    <Icon d={I.plus} size={16} />
+                    رد جديد هنا
                   </button>,
                   <button key="pin" type="button" role="menuitem" aria-label={folderRow?.pinned ? "إلغاء تثبيت المجلد" : "تثبيت المجلد"} onClick={() => { toggleFolderPinMut.mutate({ id: fid, pinned: !folderRow?.pinned }); close(); }} className={itemCls}>
                     <Icon d={I.pin} size={16} />
@@ -13238,6 +13335,81 @@ export const TriggerIcon = memo(function TriggerIcon({
    renderCard, a card only re-renders when its own props change
    (its reply, its marked/active state, the highlight text, or
    the drag state) — not on every Workspace render. */
+/* FOLDER-ADD (2026-12-03): the dashed "add reply" card that closes
+   every folder's reply grid — the toolbar's «رد جديد هنا» sits at
+   the top of a folder view, so once replies existed there was no
+   add entry at the bottom of the grid, and the grouped «الكل» view
+   had none per group at all. Same action as the toolbar button:
+   opens the new-reply editor pre-set to that folder. */
+function AddReplyCard({
+  folderId,
+  folderName,
+  density,
+  onAdd,
+}: {
+  folderId: number | null;
+  folderName: string | null;
+  density: ListDensity;
+  onAdd: (folderId: number | null) => void;
+}) {
+  const { lang } = useLang();
+  const label = lang === "en" ? "New reply here" : "رد جديد هنا";
+  const hint =
+    folderName !== null
+      ? lang === "en"
+        ? `Saved in folder «${folderName}» right away`
+        : `هيتحفظ في مجلد «${folderName}» على طول`
+      : lang === "en"
+        ? "Saved in your library right away"
+        : "هيتحفظ في المكتبة على طول";
+  const ariaLabel =
+    folderName !== null
+      ? lang === "en"
+        ? `Add a new reply in folder ${folderName}`
+        : `إضافة رد جديد في مجلد ${folderName}`
+      : lang === "en"
+        ? "Add a new reply"
+        : "إضافة رد جديد";
+  if (density === "grid") {
+    return (
+      <li className="h-full">
+        <button
+          type="button"
+          aria-label={ariaLabel}
+          data-tip={hint}
+          onClick={() => onAdd(folderId)}
+          className="lux-btn royal-lux-addcard flex h-full min-h-[190px] w-full flex-col items-center justify-center gap-2 rounded-[var(--radius)] px-4 py-6 text-center transition-colors"
+        >
+          <span className="rl-plus flex h-12 w-12 items-center justify-center rounded-full">
+            <Icon d={I.plus} size={22} />
+          </span>
+          <span className="rl-title text-[15px] font-bold">{label}</span>
+          <span className="rl-hint text-xs leading-relaxed">{hint}</span>
+        </button>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        data-tip={hint}
+        onClick={() => onAdd(folderId)}
+        className="lux-btn royal-lux-addcard flex w-full items-center gap-3 rounded-[var(--radius)] px-4 py-3.5 text-start transition-colors"
+      >
+        <span className="rl-plus flex h-9 w-9 shrink-0 items-center justify-center rounded-full">
+          <Icon d={I.plus} size={18} />
+        </span>
+        <span className="min-w-0">
+          <span className="rl-title block text-[15px] font-bold">{label}</span>
+          <span className="rl-hint block truncate text-xs">{hint}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
 export const ShortcutCard = memo(function ShortcutCard({
   item,
   density = "comfortable",
@@ -13251,6 +13423,7 @@ export const ShortcutCard = memo(function ShortcutCard({
   onPin,
   onFavorite,
   onEdit,
+  onEditTrigger,
   onDuplicate,
   onDelete,
   onPreview,
@@ -13291,6 +13464,9 @@ export const ShortcutCard = memo(function ShortcutCard({
   onPin: (s: Shortcut) => void;
   onFavorite: (s: Shortcut) => void;
   onEdit: (s: Shortcut) => void;
+  /* FOLDER-ADD (2026-12-03): the card ⋯ menu's shortcut entry —
+     opens the editor with the trigger field focused. */
+  onEditTrigger?: (s: Shortcut) => void;
   onDuplicate: (s: Shortcut) => void;
   onDelete: (s: Shortcut) => void;
   onPreview: (s: Shortcut) => void;
@@ -13656,6 +13832,18 @@ export const ShortcutCard = memo(function ShortcutCard({
                 <Icon d={Share2} size={16} />
               </button>
             )}
+            {/* FOLDER-ADD (2026-12-03): the compact row has no ⋯
+                menu — the shortcut entry rides here as its own
+                icon, same target as the ⋯ menu item. */}
+            <button
+              type="button"
+              aria-label={item.trigger ? (lang === "en" ? `Edit shortcut of ${item.title} in the editor` : `تعديل اختصار رد ${item.title} في المحرر`) : lang === "en" ? `Add a shortcut to ${item.title} in the editor` : `أضف اختصار لرد ${item.title} في المحرر`}
+              data-tip={item.trigger ? t("تعديل الاختصار") : t("أضف اختصار")}
+              onClick={() => onEditTrigger?.(item)}
+              className="lux-btn shrink-0 rounded-full p-2.5 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+            >
+              <Icon d={I.shortcut} size={16} />
+            </button>
             {onMove && folders && (
               <MoveToFolderButton
                 folders={folders}
@@ -13787,9 +13975,9 @@ export const ShortcutCard = memo(function ShortcutCard({
             >
               <Icon d={MoreHorizontal} size={18} />
             </button>
-            {/* The «⋯» menu keeps only quick preview, duplicate and
-                share — pin / edit / delete are the joined group
-                just above. */}
+            {/* The «⋯» menu keeps quick preview, duplicate, share
+                and the shortcut entry — pin / edit / delete are the
+                joined group just above. */}
             <div className={`card-actions flex shrink-0 gap-0.5 ${menuOpen ? "card-actions-open" : ""}`}>
               <button
                 type="button"
@@ -13822,6 +14010,23 @@ export const ShortcutCard = memo(function ShortcutCard({
                   <Icon d={Share2} size={18} />
                 </button>
               )}
+              {/* FOLDER-ADD (2026-12-03): add / edit this reply's
+                  shortcut from the card menu — opens the editor
+                  with the trigger field focused. The label names
+                  the editor on purpose: the trigger pill beside
+                  the title already edits the shortcut inline. */}
+              <button
+                type="button"
+                aria-label={item.trigger ? (lang === "en" ? `Edit shortcut of ${item.title} in the editor` : `تعديل اختصار رد ${item.title} في المحرر`) : lang === "en" ? `Add a shortcut to ${item.title} in the editor` : `أضف اختصار لرد ${item.title} في المحرر`}
+                data-tip={item.trigger ? t("تعديل الاختصار") : t("أضف اختصار")}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onEditTrigger?.(item);
+                }}
+                className={iconBtn}
+              >
+                <Icon d={I.shortcut} size={18} />
+              </button>
             </div>
           </div>
       {/* Attached image: a 16:9 thumb above the body — tap
@@ -13962,37 +14167,41 @@ export function RichTextEditor({
 
   return (
     <div>
-      {/* Polish (2026-12-01): one scrollable row — «معاينة» used to
-          wrap alone onto a second row. The formatting buttons stay
-          put (shrink-0) and «معاينة» sits at the far end. */}
-      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5" role="toolbar" aria-label="أدوات تنسيق الرد">
-        <button type="button" aria-label="نص عريض" data-tip="عريض بصيغة واتساب — بيظهر منسق لما يتلصق هناك" onClick={() => wrapSelection("*", "*", "نص عريض")} className={toolBtn}>
-          <Icon d={I.bold} size={16} />
-          عريض
-        </button>
-        <button type="button" aria-label="نص مائل" data-tip="مائل بصيغة واتساب — بيظهر منسق لما يتلصق هناك" onClick={() => wrapSelection("_", "_", "نص مائل")} className={toolBtn}>
-          <Icon d={I.italic} size={16} />
-          مائل
-        </button>
-        <button type="button" aria-label="نص تحته خط" data-tip="تحته خط — بيظهر في معاينة الموقع بس، لأن واتساب مفيهوش خط تحت النص" onClick={() => wrapSelection("__", "__", "نص مهم")} className={toolBtn}>
-          <Icon d={I.underline} size={16} />
-          تحته خط
-        </button>
-        <button type="button" aria-label="قائمة نقطية" data-tip="تحويل الأسطر المحددة إلى قائمة نقطية" onClick={() => prefixLines(false)} className={toolBtn}>
-          <Icon d={I.list} size={16} />
-          قائمة
-        </button>
-        <button type="button" aria-label="قائمة مرقمة" data-tip="تحويل الأسطر المحددة إلى قائمة مرقمة" onClick={() => prefixLines(true)} className={toolBtn}>
-          <Icon d={I.listOrdered} size={16} />
-          ترقيم
-        </button>
+      {/* MOBILE FIX (2026-12-03): «معاينة» used to sit at the far
+          end of this scroller (ms-auto) — at 390px it was
+          completely off-screen with no cue the row scrolls. It now
+          sits outside the scroller, always visible, and the
+          formatting buttons scroll under a fade hint at the edge. */}
+      <div className="flex items-center gap-1.5" role="toolbar" aria-label="أدوات تنسيق الرد">
+        <div className="scroll-fade-end flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+          <button type="button" aria-label="نص عريض" data-tip="عريض بصيغة واتساب — بيظهر منسق لما يتلصق هناك" onClick={() => wrapSelection("*", "*", "نص عريض")} className={toolBtn}>
+            <Icon d={I.bold} size={16} />
+            عريض
+          </button>
+          <button type="button" aria-label="نص مائل" data-tip="مائل بصيغة واتساب — بيظهر منسق لما يتلصق هناك" onClick={() => wrapSelection("_", "_", "نص مائل")} className={toolBtn}>
+            <Icon d={I.italic} size={16} />
+            مائل
+          </button>
+          <button type="button" aria-label="نص تحته خط" data-tip="تحته خط — بيظهر في معاينة الموقع بس، لأن واتساب مفيهوش خط تحت النص" onClick={() => wrapSelection("__", "__", "نص مهم")} className={toolBtn}>
+            <Icon d={I.underline} size={16} />
+            تحته خط
+          </button>
+          <button type="button" aria-label="قائمة نقطية" data-tip="تحويل الأسطر المحددة إلى قائمة نقطية" onClick={() => prefixLines(false)} className={toolBtn}>
+            <Icon d={I.list} size={16} />
+            قائمة
+          </button>
+          <button type="button" aria-label="قائمة مرقمة" data-tip="تحويل الأسطر المحددة إلى قائمة مرقمة" onClick={() => prefixLines(true)} className={toolBtn}>
+            <Icon d={I.listOrdered} size={16} />
+            ترقيم
+          </button>
+        </div>
         <button
           type="button"
           aria-label={showPreview ? "إخفاء المعاينة" : "إظهار المعاينة"}
           data-tip={showPreview ? "إخفاء معاينة التنسيق" : "معاينة الرد بالتنسيق قبل الحفظ"}
           aria-pressed={showPreview}
           onClick={() => setShowPreview((v) => !v)}
-          className={`${toolBtn} ms-auto ${showPreview ? "border-[var(--accent)] text-[var(--accent)]" : ""}`}
+          className={`${toolBtn} shrink-0 ${showPreview ? "border-[var(--accent)] text-[var(--accent)]" : ""}`}
         >
           <Icon d={I.eye} size={16} />
           معاينة
@@ -14000,8 +14209,10 @@ export function RichTextEditor({
       </div>
 
       {/* Polish (2026-12-01): one scrollable row — the variable
-          chips used to wrap with a single orphan on line two. */}
-      <div className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+          chips used to wrap with a single orphan on line two.
+          MOBILE FIX (2026-12-03): fade hint at the scroll edge so
+          a cut-off chip reads as «more to swipe», not a defect. */}
+      <div className="scroll-fade-end mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-[var(--dim)]">
           <Icon d={I.braces} size={16} />
           متغيرات ديناميكية:
