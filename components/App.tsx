@@ -880,6 +880,32 @@ export const FOLDER_ICON_OPTIONS: Array<{ key: string; icon: LucideIcon; ar: str
 ];
 const FOLDER_ICON_BY_KEY = new Map(FOLDER_ICON_OPTIONS.map((o) => [o.key, o.icon]));
 
+/* Lazy extra folder icons (2026-12-03 icons pass): the 365 new
+   icons live ONLY in the picker's lazy chunk
+   (./modals/folder-icon-catalog). A folder that already chose one
+   still has to render on home — so the first render that meets an
+   unknown key fires ONE dynamic import, fills this map, and
+   notifies subscribers; the next render shows the real glyph.
+   Nothing here is statically imported, so first-load JS is
+   untouched by the 365 icons. A stale key (in neither map) falls
+   through to the automatic icon, as before. */
+const EXTRA_FOLDER_ICON_BY_KEY = new Map<string, LucideIcon>();
+let extraFolderIconsPromise: Promise<void> | null = null;
+const extraFolderIconListeners = new Set<() => void>();
+function ensureExtraFolderIcons(): Promise<void> {
+  if (!extraFolderIconsPromise) {
+    extraFolderIconsPromise = import("./modals/folder-icon-catalog")
+      .then((m) => {
+        for (const [k, v] of m.EXTRA_FOLDER_ICON_BY_KEY) EXTRA_FOLDER_ICON_BY_KEY.set(k, v);
+        for (const fn of extraFolderIconListeners) fn();
+      })
+      .catch(() => {
+        extraFolderIconsPromise = null;
+      });
+  }
+  return extraFolderIconsPromise;
+}
+
 /* Arabic-aware subject rules for automatic folder icons. The
    folder's name is folded with the same normaliser the search
    uses (diacritics dropped, ة/ه, ى/ي and إ/ا folded together),
@@ -950,8 +976,13 @@ function folderIconOf(
   avoid?: LucideIcon,
 ): LucideIcon {
   if (folder.icon) {
-    const chosen = FOLDER_ICON_BY_KEY.get(folder.icon);
+    const chosen = FOLDER_ICON_BY_KEY.get(folder.icon) ?? EXTRA_FOLDER_ICON_BY_KEY.get(folder.icon);
     if (chosen) return chosen;
+    /* Unknown key — one of the new lazy icons (or a stale key):
+       start loading the lazy catalogue; this render falls through
+       to the automatic icon and the next render (after the App
+       subscription below bumps) shows the real glyph. */
+    void ensureExtraFolderIcons();
   }
   for (const candidate of autoIconCandidates(folder.name)) {
     if (candidate !== avoid) return candidate;
@@ -2120,6 +2151,65 @@ async function convertImageToPng(imageUrl: string): Promise<Blob | null> {
     );
     if (!png) return null;
     pngBlobCache.set(imageUrl, png);
+    if (pngBlobCache.size > 20) {
+      const oldest = pngBlobCache.keys().next().value;
+      if (oldest !== undefined) pngBlobCache.delete(oldest);
+    }
+    return png;
+  } catch {
+    return null;
+  }
+}
+
+/* One PNG carrying ALL the reply's images (up to 3) for the single
+   combined clipboard write: the images stack vertically on a white
+   background, each scaled to at most 1000px wide, 12px gaps, total
+   height capped at 4096px (a proportional scale-down keeps every
+   image inside). One URL delegates to convertImageToPng so a
+   single image keeps its full size. Cached by the joined URLs. */
+async function convertImagesToPng(imageUrls: string[]): Promise<Blob | null> {
+  if (imageUrls.length === 0) return null;
+  if (imageUrls.length === 1) return convertImageToPng(imageUrls[0]!);
+  const key = imageUrls.join("\n");
+  const hit = pngBlobCache.get(key);
+  if (hit) return hit;
+  try {
+    const bitmaps: ImageBitmap[] = [];
+    for (const url of imageUrls) {
+      const res = await fetch(url, { mode: "cors" });
+      if (!res.ok) return null;
+      bitmaps.push(await createImageBitmap(await res.blob()));
+    }
+    const GAP = 12;
+    const MAX_W = 1000;
+    const MAX_H = 4096;
+    const scaled = bitmaps.map((b) => {
+      const s = Math.min(1, MAX_W / b.width);
+      return { b, w: Math.max(1, Math.round(b.width * s)), h: Math.max(1, Math.round(b.height * s)) };
+    });
+    const totalH = scaled.reduce((t, x) => t + x.h, 0) + GAP * (scaled.length - 1);
+    const fit = Math.min(1, MAX_H / totalH);
+    const width = Math.max(1, Math.round(Math.max(...scaled.map((x) => x.w)) * fit));
+    const height = Math.max(1, Math.round(totalH * fit));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const g = canvas.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, width, height);
+    let y = 0;
+    for (const x of scaled) {
+      const w = Math.max(1, Math.round(x.w * fit));
+      const h = Math.max(1, Math.round(x.h * fit));
+      g.drawImage(x.b, Math.round((width - w) / 2), y, w, h);
+      y += h + Math.round(GAP * fit);
+    }
+    const png = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png"),
+    );
+    if (!png) return null;
+    pngBlobCache.set(key, png);
     if (pngBlobCache.size > 20) {
       const oldest = pngBlobCache.keys().next().value;
       if (oldest !== undefined) pngBlobCache.delete(oldest);
@@ -4270,6 +4360,19 @@ function Workspace({
     };
   }, []);
 
+  /* Extra folder icons (2026-12-03 icons pass): when the lazy
+     catalogue finishes loading, re-render once so every folder
+     that chose a new icon swaps from its automatic glyph to the
+     real one. Fires at most once per page load. */
+  const [, setExtraIconsTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setExtraIconsTick((t) => t + 1);
+    extraFolderIconListeners.add(bump);
+    return () => {
+      extraFolderIconListeners.delete(bump);
+    };
+  }, []);
+
   /* Connectivity honesty: when the connection drops, a slim banner
      says so plainly — browsing and copying keep working from what
      is already loaded, but a new save cannot reach the library
@@ -5044,7 +5147,8 @@ function Workspace({
 
   /* The one copy path every surface funnels through. Media-aware
      (see planCopy + copyOutcome in ./copy-media): text-only copies
-     exactly as before; text+image converts first, then goes in ONE
+     exactly as before; text+images converts first (one image = its
+     full-size PNG, 2–3 = one composited PNG), then goes in ONE
      clipboard write carrying both — the button flips only after
      that write lands, so a paste can never get the text without
      the image while the UI claims success (zero-error requirement
@@ -5057,7 +5161,7 @@ function Workspace({
      toast, use recorded once. */
   const copyFilled = useCallback(
     async (s: Shortcut, text: string): Promise<CopyResult> => {
-      const plan = planCopy(s.media);
+      const plan = planCopy(s.mediaList ?? (s.media ? [s.media] : []));
       if (plan.mode === "text") {
         const out = copyOutcome(
           plan,
@@ -5069,10 +5173,10 @@ function Workspace({
           showToast(out.toast.text, out.toast.kind === "error" ? "error" : undefined);
         return out.button;
       }
-      /* text-image (the only other plan): convert first, then ONE
-         combined write. No text-only write happens before the image
-         is ready — an early paste can never lose the image. */
-      const png = await convertImageToPng(plan.imageUrl);
+      /* text-images (the only other plan): convert first, then ONE
+         combined write. No text-only write happens before the images
+         are ready — an early paste can never lose the images. */
+      const png = await convertImagesToPng(plan.imageUrls);
       const combinedOk = png ? await writeTextWithImage(text, png) : false;
       const textOk = combinedOk ? false : await copyText(text);
       const out = copyOutcome(plan, { combinedOk, textOk }, s.title);
@@ -6407,6 +6511,7 @@ function Workspace({
             <span
               aria-hidden="true"
               data-tip={t("اسحب للنقل أو إعادة الترتيب")}
+              data-tip-align="start"
               className="tree-grip flex shrink-0 items-center self-stretch px-0.5 text-[var(--faint)] opacity-0 transition-opacity group-hover/row:opacity-100"
               onMouseDown={() => setDragArmed(node.key)}
               onMouseUp={() => {
@@ -6504,7 +6609,7 @@ function Workspace({
               type="button"
               aria-label={selected ? `إلغاء تحديد «${node.label}»` : `تحديد «${node.label}» للنقل الجماعي`}
               aria-pressed={selected}
-              data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"}
+              data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"} data-tip-align="start"
               onClick={(e) => {
                 e.stopPropagation();
                 toggleSelect(node.shortcutId!);
@@ -6532,6 +6637,7 @@ function Workspace({
             type="button"
             aria-label={`إجراءات «${node.label}»`}
             data-tip="إجراءات — إعادة تسمية، نقل، ترتيب، حذف"
+            data-tip-align="end"
             onClick={(e) => openCtx(e, node)}
             className="lux-btn flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[6px] text-[var(--faint)] opacity-0 transition-opacity hover:bg-[var(--surface)] hover:text-[var(--text)] group-hover/row:opacity-100"
           >
@@ -6795,7 +6901,8 @@ function Workspace({
               type="button"
               aria-label={t("تصغير القائمة الجانبية إلى أيقونات")}
               data-tip={t("تصغير القائمة — الأيقونات بس")}
-              data-tip-align="start"
+              data-tip-pos="below"
+              data-tip-align="end"
               onClick={() => setRail(true)}
               className="lux-btn collapse-chip flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full py-1.5 pe-3.5 ps-1.5 text-[13px] font-semibold text-[var(--dim)] hover:text-[var(--text)]"
             >
@@ -6806,20 +6913,31 @@ function Workspace({
             </button>
           </div>
         )}
-        <button
-          type="button"
-          aria-label={t("إضافة اختصار جديد")}
+        {/* SIDEBAR-NEW-SHEEN (2026-12-03): same dead-sheen fix as the
+            rail button — ::after is owned by the tooltip, so the
+            sweep lives on ::before (class `sheen-before`). The
+            tooltip lives on this wrapper span (pill pattern) so the
+            button can keep overflow:hidden — that clips the sweep
+            to the button shape without clipping the tooltip, which
+            keeps showing fully, same text and position as before. */}
+        <span
+          className="block w-full"
           data-tip={t("إضافة اختصار جديد إلى مكتبتك")}
           data-tip-align="start"
-          onClick={() => {
-            setEditor({ open: true, item: null });
-            onNavigate?.();
-          }}
-          className="btn-lux flex w-full items-center justify-center gap-2 rounded-[var(--radius)] py-3 px-5 font-bold"
         >
-          <Icon d={I.plus} size={20} />
-          {t("اختصار جديد")}
-        </button>
+          <button
+            type="button"
+            aria-label={t("إضافة اختصار جديد")}
+            onClick={() => {
+              setEditor({ open: true, item: null });
+              onNavigate?.();
+            }}
+            className="btn-lux sheen-before flex w-full items-center justify-center gap-2 rounded-[var(--radius)] py-3 px-5 font-bold"
+          >
+            <Icon d={I.plus} size={20} />
+            {t("اختصار جديد")}
+          </button>
+        </span>
 
         <div className="relative mt-4" data-tip={t("دوّر عن أي مجلد أو صفحة أو رد في الشجرة")}>
           <span className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[var(--faint)]">
@@ -6865,7 +6983,6 @@ function Workspace({
             type="button"
             aria-label={t("التراجع عن آخر نقل")}
             data-tip={t("تراجع عن آخر نقل أو إعادة ترتيب")}
-            data-tip-align="start"
             disabled={!canUndo}
             onClick={doUndo}
             className="lux-btn flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] disabled:opacity-35"
@@ -6876,7 +6993,7 @@ function Workspace({
             type="button"
             aria-label={t("إعادة آخر نقل")}
             data-tip={t("إعادة النقل اللي اتلغى")}
-            data-tip-align="start"
+            data-tip-align="end"
             disabled={!canRedo}
             onClick={doRedo}
             className="lux-btn flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] disabled:opacity-35"
@@ -6888,7 +7005,7 @@ function Workspace({
             type="button"
             aria-label={t("فتح كل المجلدات")}
             data-tip={t("فتح كل المجلدات والمجموعات مرة واحدة")}
-            data-tip-align="start"
+            data-tip-align="end"
             onClick={() => setAllNodesOpen(true)}
             className="lux-btn flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
           >
@@ -6898,7 +7015,7 @@ function Workspace({
             type="button"
             aria-label={t("طي كل المجلدات")}
             data-tip={t("طي كل المجلدات والمجموعات مرة واحدة")}
-            data-tip-align="start"
+            data-tip-align="end"
             onClick={() => setAllNodesOpen(false)}
             className="lux-btn flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
           >
@@ -8009,13 +8126,13 @@ function Workspace({
           16px at 390px. Nothing is hidden — tap targets stay
           34px+. */}
       <header className="sticky top-0 z-40">
-        <div className={`header-blur float-header mx-auto flex h-[68px] w-full max-w-[88rem] items-center gap-1 px-1 transition-shadow duration-300 sm:gap-3 sm:px-5 lg:px-6 ${scrolled ? "header-elevated" : ""}`}>
+        <div className={`header-blur float-header mx-auto flex h-[68px] w-full max-w-[88rem] items-center justify-between gap-1 px-1 transition-shadow duration-300 sm:gap-3 sm:px-5 lg:px-6 ${scrolled ? "header-elevated" : ""}`}>
           <button
             type="button"
             aria-label={t("فتح قائمة التنقل")}
             data-tip={t("القائمة — كل الأقسام والمجموعات والمجلدات")}
             data-tip-pos="below"
-            data-tip-align="end"
+            data-tip-align="start"
             onClick={() => setDrawerOpen(true)}
             className="lux-btn shrink-0 rounded-full p-2 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] sm:p-2.5 lg:hidden"
           >
@@ -8026,7 +8143,7 @@ function Workspace({
             aria-label={t("الرجوع إلى الرئيسية")}
             data-tip={t("الرئيسية — كل ردودك")}
             data-tip-pos="below"
-            data-tip-align="end"
+            data-tip-align="start"
             onClick={() => {
               setSection("home");
               window.scrollTo({ top: 0 });
@@ -8409,7 +8526,7 @@ function Workspace({
             on this device. */}
         <aside
           ref={asideRef}
-          className={`sticky top-[68px] hidden h-[calc(100dvh-68px)] shrink-0 self-start border-e border-[var(--border)] bg-[var(--bg-sidebar)] sidebar-panel modern-sidebar lg:block relative ${sideDragging ? "" : "transition-[width] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]"}`}
+          className={`sticky top-[68px] hidden h-[calc(100dvh-68px)] shrink-0 self-start ${rail ? "" : "border-e "}border-[var(--border)] bg-[var(--bg-sidebar)] ${rail ? "sidebar-rail " : ""}sidebar-panel modern-sidebar lg:block relative ${sideDragging ? "" : "transition-[width] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]"}`}
           style={{ width: sideW }}
           aria-label="التنقل الرئيسي"
         >
@@ -8488,6 +8605,7 @@ function Workspace({
                       aria-label={lang === "en" ? `Go to ${t(c.label)}` : `الانتقال إلى ${c.label}`}
                       data-tip={lang === "en" ? `Go to ${t(c.label)}` : `الانتقال إلى ${c.label}`}
                       data-tip-pos="below"
+                      data-tip-align="start"
                       onClick={c.run}
                       className="lux-btn font-medium text-[var(--dim)] hover:text-[var(--text)]"
                     >
@@ -8502,8 +8620,8 @@ function Workspace({
 
         {/* Section nav — mobile / tablet quick rail; the full tree
             (groups + folders + search) lives in the drawer. */}
-        <nav className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 pt-4 sm:-mx-6 sm:px-6 lg:hidden" aria-label={t("أقسام الموقع")}>
-          {SECTIONS.map((s) => (
+        <nav className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-20 -mb-[72px] pt-4 sm:-mx-6 sm:px-6 lg:hidden" aria-label={t("أقسام الموقع")}>
+          {SECTIONS.map((s, si) => (
             <button
               key={s.key}
               type="button"
@@ -8511,6 +8629,7 @@ function Workspace({
               aria-current={section === s.key ? "page" : undefined}
               data-tip={t(s.tip)}
               data-tip-pos="below"
+              data-tip-align={si === 0 ? "start" : undefined}
               onClick={() => {
                 setSection(s.key);
                 window.scrollTo({ top: 0 });
@@ -8630,9 +8749,21 @@ function Workspace({
                 top-level folder). It no longer opens the reply
                 editor — new replies are added from each folder's
                 own «رد جديد هنا» / dashed add card. */}
+            {/* The tooltip lives on this wrapper (below + aligned
+                to the button's inline-start), NOT on the button:
+                the button's ::after slot belongs to a tooltip,
+                and its ::before is the sheen sweep — which needs
+                overflow:hidden on the button, and that would clip
+                a tooltip owned by the button itself. */}
+            <span
+              className="flex shrink-0"
+              data-tip={t("إنشاء مجلد جديد في المستوى الرئيسي")}
+              data-tip-pos="below"
+              data-tip-align="start"
+            >
             <button
               type="button"
-              aria-label={t("مجلد جديد في المستوى الرئيسي")} data-tip={t("إنشاء مجلد جديد في المستوى الرئيسي")}
+              aria-label={t("مجلد جديد في المستوى الرئيسي")}
               onClick={() => {
                 setTreeOpen((p) => ({ ...p, "g:library": true }));
                 setCreatingIn({ parent: null });
@@ -8642,6 +8773,7 @@ function Workspace({
               <Icon d={FolderPlus} size={18} />
               {t("مجلد جديد")}
             </button>
+            </span>
             {/* Bulk add lives in the sidebar («إضافة جماعية») — no
                 second button here. */}
           </div>
@@ -8660,7 +8792,7 @@ function Workspace({
               id="folder-pill-row"
               ref={pillRowRef}
               data-hover-autoscroll
-              className="no-scrollbar -mb-9 flex cursor-grab select-none gap-1.5 overflow-x-auto pb-11 active:cursor-grabbing"
+              className="no-scrollbar -mb-14 flex cursor-grab select-none gap-1.5 overflow-x-auto pb-16 active:cursor-grabbing"
               role="group"
               aria-label={t("مجلدات الردود")}
               onPointerDown={onPillRowPointerDown}
@@ -8668,13 +8800,13 @@ function Workspace({
               onPointerLeave={onPillRowPointerLeave}
               onClickCapture={onPillRowClickCapture}
             >
-            {folderPills.map((c) => {
+            {folderPills.map((c, ci) => {
               const pillFolder = c === "الكل" ? null : folderByName.get(c) ?? null;
               return (
               <button
                 key={c}
                 type="button"
-                aria-label={lang === "en" ? (c === "الكل" ? "All folders" : `Folder ${c}`) : (c === "الكل" ? "كل المجلدات" : `مجلد ${c}`)} data-tip={c === "الكل" ? (lang === "en" ? "Show all replies" : "عرض كل الاختصارات") : lang === "en" ? `Show only «${c}» replies` : `عرض اختصارات «${c}» فقط`} data-tip-pos="below"
+                aria-label={lang === "en" ? (c === "الكل" ? "All folders" : `Folder ${c}`) : (c === "الكل" ? "كل المجلدات" : `مجلد ${c}`)} data-tip={c === "الكل" ? (lang === "en" ? "Show all replies" : "عرض كل الاختصارات") : lang === "en" ? `Show only «${c}» replies` : `عرض اختصارات «${c}» فقط`} data-tip-pos="below" data-tip-align={ci === 0 ? "start" : "end"}
                 aria-pressed={category === c}
                 onClick={() => setCategory(c)}
                 className={`lux-btn flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold ${
@@ -8721,7 +8853,7 @@ function Workspace({
             the same view/filter state as before — only the
             arrangement changed. */}
         <div className="header-blur modern-switcher sticky top-[68px] z-30 -mx-4 mt-5 px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-          <div className="filter-scroll overflow-x-auto">
+          <div className="filter-scroll overflow-x-auto pb-20 -mb-[72px]">
             <div className="flex w-max items-center gap-1.5">
               <div ref={pillTrackRef} className="relative flex items-center gap-1">
                 {pillThumb && (
@@ -8738,10 +8870,10 @@ function Workspace({
                   [
                     { key: "default", label: "الكل", icon: I.layers, tip: "كل الردود — المثبت أولاً، ثم الأكثر استخداماً", count: shortcuts.length },
                     { key: "favorites", label: "المفضلة", icon: I.star, tip: "ردودك المفضلة — اللي علّمت عليها بنجمة", count: shortcuts.filter((s) => s.favorite).length },
-                    { key: "used", label: "استُخدمت مؤخراً", icon: I.history, tip: "الردود اللي نسختها أو استخدمتها مؤخراً — آخر استخدام الأول", count: shortcuts.filter((s) => s.lastUsedAt).length },
+                    { key: "used", label: "استُخدمت مؤخراً", icon: I.history, tip: "الردود اللي نسختها أو استخدمتها مؤخراً — آخر استخدام الأول", count: shortcuts.filter((s) => s.lastUsedAt).length, narrow: true },
                     { key: "recent", label: "الأحدث", icon: I.clock, tip: "رتّب حسب الأحدث إضافة", count: shortcuts.length },
-                  ] as Array<{ key: ViewMode; label: string; icon: LucideIcon; tip: string; count: number }>
-                ).map((v) => {
+                  ] as Array<{ key: ViewMode; label: string; icon: LucideIcon; tip: string; count: number; narrow?: boolean }>
+                ).map((v, vi) => {
                   const on = view === v.key && smartId === null;
                   return (
                     <button
@@ -8750,6 +8882,9 @@ function Workspace({
                       data-view-pill={v.key}
                       aria-label={lang === "en" ? `View: ${t(v.label)}` : `عرض ${v.label}`}
                       data-tip={t(v.tip)}
+                      data-tip-pos="below"
+                      data-tip-align={vi === 0 ? "start" : undefined}
+                      data-tip-narrow={v.narrow || undefined}
                       aria-pressed={on}
                       onClick={() => {
                         setSmartId(null);
@@ -8781,6 +8916,8 @@ function Workspace({
                 aria-expanded={moreOpen}
                 aria-haspopup="menu"
                 data-tip={lang === "en" ? "Copy history, most used, never used" : "سجل النسخ، الأكثر استخداماً، لم تُستخدم"}
+                data-tip-pos="below"
+                data-tip-align="end"
                 onClick={(e) => {
                   if (!moreOpen) {
                     const r = e.currentTarget.getBoundingClientRect();
@@ -8804,6 +8941,8 @@ function Workspace({
                 type="button"
                 aria-label={lang === "en" ? "Search filters" : "فلاتر البحث"}
                 data-tip={lang === "en" ? "Combine filters: tags, favorites, pinned, last-edited window" : "اجمع أكتر من فلتر: وسوم، مفضلة، مثبتة، وفترة آخر تعديل"}
+                data-tip-pos="below"
+                data-tip-align="end"
                 aria-expanded={filtersOpen}
                 aria-pressed={filtersActive}
                 onClick={() => setFiltersOpen((v) => !v)}
@@ -8850,6 +8989,8 @@ function Workspace({
                     data-density-seg={d.key}
                     aria-label={lang === "en" ? `${t(d.label)} view` : `عرض ${d.label}`}
                     data-tip={t(d.key === "compact" ? "قائمة مضغوطة — رد في كل سطر، الأسرع مع مئات الردود" : d.key === "comfortable" ? "بطاقات مريحة — معاينة أطول لكل رد" : "شبكة بطاقات — للتصفح البصري")}
+                    data-tip-pos="below"
+                    data-tip-align={d.key === "comfortable" ? undefined : "end"}
                     aria-pressed={density === d.key}
                     onClick={() => setDensity(d.key)}
                     className={`seg-btn lux-btn whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-bold ${
@@ -8957,6 +9098,7 @@ function Workspace({
                     type="button"
                     aria-label={lang === "en" ? "Clear all filters" : "مسح كل الفلاتر"}
                     data-tip={lang === "en" ? "Remove every active filter" : "إلغاء كل الفلاتر الشغالة"}
+                    data-tip-pos="below"
                     onClick={clearFilters}
                     className="lux-btn ms-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
                   >
@@ -9092,11 +9234,12 @@ function Workspace({
             </div>
             {/* Polish (2026-12-01): one scrollable row — «تصدير المجلد»
                 used to orphan alone on row two. */}
-            <div className="mt-4 flex flex-nowrap gap-2 overflow-x-auto pb-0.5 [&>*]:shrink-0">
+            <div className="mt-4 flex flex-wrap gap-2 pb-0.5 [&>*]:shrink-0">
               <button
                 type="button"
                 aria-label={lang === "en" ? `Add a new reply in folder ${activeFolder.name}` : `إضافة رد جديد في مجلد ${activeFolder.name}`}
                 data-tip={lang === "en" ? "The new reply is saved in this folder right away" : "الرد الجديد هيتحفظ في المجلد ده على طول"}
+                data-tip-narrow
                 onClick={() => setEditor({ open: true, item: null, presetFolderId: activeFolder.id })}
                 className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
               >
@@ -9291,6 +9434,7 @@ function Workspace({
                     <span
                       aria-hidden="true"
                       data-tip={t("اسحب المجلد للنقل أو إعادة الترتيب")}
+                      data-tip-align="start"
                       className="tree-grip -ms-2 flex shrink-0 items-center self-stretch px-0.5 text-[var(--faint)] opacity-0 transition-opacity group-hover:opacity-100"
                       onMouseDown={(e) => {
                         e.stopPropagation();
@@ -9348,7 +9492,8 @@ function Workspace({
                 aria-haspopup="menu"
                 aria-expanded={sortMenuOpen}
                 data-tip={lang === "en" ? "Sort the replies inside the folder — Manual is your drag order" : "ترتيب الردود جوه المجلد — اليدوي هو ترتيبك بالسحب"}
-                data-tip-pos="below"
+                data-tip-pos="above"
+                data-tip-align="end"
                 onClick={() => setSortMenuOpen((v) => !v)}
                 className="lux-btn flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[13px] font-bold text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
               >
@@ -9505,6 +9650,7 @@ function Workspace({
                       type="button"
                       aria-label={lang === "en" ? `Add a new reply in folder ${activeFolder.name}` : `إضافة رد جديد في مجلد ${activeFolder.name}`}
                       data-tip={lang === "en" ? "The new reply is saved in this folder right away" : "الرد الجديد هيتحفظ في المجلد ده على طول"}
+                      data-tip-narrow
                       onClick={() => setEditor({ open: true, item: null, presetFolderId: activeFolder.id })}
                       className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
                     >
@@ -9856,6 +10002,7 @@ function Workspace({
                             <span
                               aria-hidden="true"
                               data-tip={t("اسحب المجلد للنقل أو إعادة الترتيب")}
+                              data-tip-align="start"
                               className="tree-grip -ms-1 flex shrink-0 items-center self-stretch px-0.5 text-[var(--faint)]"
                               onMouseDown={() => setSecArm(gFolderId)}
                               onMouseUp={() => {
@@ -9891,6 +10038,7 @@ function Workspace({
                             type="button"
                             aria-label={lang === "en" ? `Show only folder ${g.name}` : `عرض مجلد ${g.name} بس`}
                             data-tip={lang === "en" ? `Show only «${g.name}» replies` : `عرض ردود «${g.name}» بس`}
+                            data-tip-align="end"
                             onClick={() => setCategory(g.name)}
                             className="folder-bar-open"
                           >
@@ -9973,6 +10121,7 @@ function Workspace({
                     type="button"
                     aria-label={lang === "en" ? `Show all ${displayList.length} replies` : `عرض كل الردود (${displayList.length})`}
                     data-tip={lang === "en" ? "Show the whole list at once" : "عرض القائمة كلها مرة واحدة"}
+                    data-tip-align="end"
                     onClick={() => setVisibleCount(displayList.length)}
                     className="lux-btn lux-row rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-semibold text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
                   >
@@ -10170,7 +10319,7 @@ function Workspace({
               </button>
               <button
                 type="button"
-                aria-label="تنزيل نسخة CSV لجداول البيانات" data-tip="تنزيل مكتبتك بصيغة CSV — بتتفتح في Excel وGoogle Sheets"
+                aria-label="تنزيل نسخة CSV لجداول البيانات" data-tip="تنزيل مكتبتك بصيغة CSV — بتتفتح في Excel وGoogle Sheets" data-tip-align="start"
                 onClick={() => {
                   noteBackup();
                   downloadText(
@@ -10937,9 +11086,9 @@ function Workspace({
             const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          className="btn-lux animate-pop fixed bottom-24 end-5 z-30 flex h-11 w-11 items-center justify-center rounded-full sm:end-6 lg:bottom-6"
+          className="royal-lux-scrolltop animate-pop fixed"
         >
-          <Icon d={I.arrowUp} size={20} />
+          <Icon d={I.arrowUp} size={22} />
         </button>
       )}
       {/* شريط تنقل سفلي للموبايل — بديل السايدبار على الشاشات
@@ -12986,14 +13135,49 @@ export function ReplyMediaThumb({
 
 export function ReplyMediaBlock({
   media,
+  mediaList,
   title,
   compact = false,
 }: {
-  media: NonNullable<Shortcut["media"]>;
+  /* Legacy single-image prop — kept so old callers keep working;
+     prefer mediaList (all images, position order). */
+  media?: NonNullable<Shortcut["media"]> | null;
+  mediaList?: Array<NonNullable<Shortcut["media"]>>;
   title: string;
   /* Search preview: shorter media so the grown panel stays
      comfortable. */
   compact?: boolean;
+}) {
+  const list = mediaList ?? (media ? [media] : []);
+  if (list.length === 0) return null;
+  /* One image renders exactly as before (same block, same classes);
+     several stack as one block per image, each with its own meta +
+     download — the reply shows all its images, in position order. */
+  return (
+    <div className="flex flex-col gap-2">
+      {list.map((m, i) => (
+        <ReplyMediaItem
+          key={m.id ?? m.blobUrl}
+          media={m}
+          title={title}
+          compact={compact}
+          label={list.length > 1 ? `صورة ${i + 1} من ${list.length}` : undefined}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ReplyMediaItem({
+  media,
+  title,
+  compact = false,
+  label,
+}: {
+  media: NonNullable<Shortcut["media"]>;
+  title: string;
+  compact?: boolean;
+  label?: string;
 }) {
   const { t } = useLang();
   const [failed, setFailed] = useState(false);
@@ -13046,7 +13230,7 @@ export function ReplyMediaBlock({
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-[var(--dim)]">
           <Icon d={I.image} size={13} />
-          {t("صورة")}
+          {label ?? t("صورة")}
           {meta ? <span className="truncate">· {meta}</span> : null}
         </span>
         <span className="ms-auto flex shrink-0 items-center gap-2">
@@ -13573,6 +13757,7 @@ export const ShortcutCard = memo(function ShortcutCard({
     <span
       aria-hidden="true"
       data-tip={t("اسحب لإعادة الترتيب أو النقل لمجلد تاني")}
+      data-tip-align="start"
       className="tree-grip -ms-1 flex shrink-0 items-center self-stretch px-0.5 text-[var(--faint)]"
       onMouseDown={() => setDragArmedCard(true)}
       onMouseUp={() => setDragArmedCard(false)}
@@ -13776,7 +13961,7 @@ export const ShortcutCard = memo(function ShortcutCard({
               type="button"
               aria-label={selected ? (lang === "en" ? `Unselect ${item.title} for bulk move` : `إلغاء تحديد «${item.title}»`) : lang === "en" ? `Select ${item.title} for bulk move` : `تحديد «${item.title}» للنقل الجماعي`}
               aria-pressed={selected}
-              data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"}
+              data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"} data-tip-align="start"
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleSelect?.(item);
@@ -13825,7 +14010,7 @@ export const ShortcutCard = memo(function ShortcutCard({
               <button
                 type="button"
                 aria-label={lang === "en" ? `Share ${item.title}` : `مشاركة ${item.title}`}
-                data-tip={t("مشاركة الرد")}
+                data-tip={t("مشاركة الرد")} data-tip-align="start"
                 onClick={() => onShare(item)}
                 className="lux-btn shrink-0 rounded-full p-2.5 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
               >
@@ -13838,7 +14023,7 @@ export const ShortcutCard = memo(function ShortcutCard({
             <button
               type="button"
               aria-label={item.trigger ? (lang === "en" ? `Edit shortcut of ${item.title} in the editor` : `تعديل اختصار رد ${item.title} في المحرر`) : lang === "en" ? `Add a shortcut to ${item.title} in the editor` : `أضف اختصار لرد ${item.title} في المحرر`}
-              data-tip={item.trigger ? t("تعديل الاختصار") : t("أضف اختصار")}
+              data-tip={item.trigger ? t("تعديل الاختصار") : t("أضف اختصار")} data-tip-align="start"
               onClick={() => onEditTrigger?.(item)}
               className="lux-btn shrink-0 rounded-full p-2.5 text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
             >
@@ -13904,7 +14089,7 @@ export const ShortcutCard = memo(function ShortcutCard({
                 type="button"
                 aria-label={selected ? (lang === "en" ? `Unselect ${item.title} for bulk move` : `إلغاء تحديد «${item.title}»`) : lang === "en" ? `Select ${item.title} for bulk move` : `تحديد «${item.title}» للنقل الجماعي`}
                 aria-pressed={selected}
-                data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"}
+                data-tip={selected ? "إلغاء التحديد" : "تحديد للنقل الجماعي"} data-tip-align="start"
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleSelect?.(item);
@@ -13981,7 +14166,7 @@ export const ShortcutCard = memo(function ShortcutCard({
             <div className={`card-actions flex shrink-0 gap-0.5 ${menuOpen ? "card-actions-open" : ""}`}>
               <button
                 type="button"
-                aria-label={lang === "en" ? `Quick preview of ${item.title}` : `معاينة سريعة لرد ${item.title}`} data-tip={t("معاينة سريعة")}
+                aria-label={lang === "en" ? `Quick preview of ${item.title}` : `معاينة سريعة لرد ${item.title}`} data-tip={t("معاينة سريعة")} data-tip-align="start"
                 onClick={() => onPreview(item)}
                 className={iconBtn}
               >
@@ -13989,7 +14174,7 @@ export const ShortcutCard = memo(function ShortcutCard({
               </button>
               <button
                 type="button"
-                aria-label={lang === "en" ? `Duplicate ${item.title}` : `تكرار ${item.title}`} data-tip={t("تكرار الرد")}
+                aria-label={lang === "en" ? `Duplicate ${item.title}` : `تكرار ${item.title}`} data-tip={t("تكرار الرد")} data-tip-align="start"
                 onClick={() => onDuplicate(item)}
                 className={iconBtn}
               >
@@ -14000,7 +14185,7 @@ export const ShortcutCard = memo(function ShortcutCard({
               {onShare && (
                 <button
                   type="button"
-                  aria-label={lang === "en" ? `Share ${item.title}` : `مشاركة ${item.title}`} data-tip={t("مشاركة الرد")}
+                  aria-label={lang === "en" ? `Share ${item.title}` : `مشاركة ${item.title}`} data-tip={t("مشاركة الرد")} data-tip-align="start"
                   onClick={() => {
                     setMenuOpen(false);
                     onShare(item);
@@ -14018,7 +14203,7 @@ export const ShortcutCard = memo(function ShortcutCard({
               <button
                 type="button"
                 aria-label={item.trigger ? (lang === "en" ? `Edit shortcut of ${item.title} in the editor` : `تعديل اختصار رد ${item.title} في المحرر`) : lang === "en" ? `Add a shortcut to ${item.title} in the editor` : `أضف اختصار لرد ${item.title} في المحرر`}
-                data-tip={item.trigger ? t("تعديل الاختصار") : t("أضف اختصار")}
+                data-tip={item.trigger ? t("تعديل الاختصار") : t("أضف اختصار")} data-tip-align="start"
                 onClick={() => {
                   setMenuOpen(false);
                   onEditTrigger?.(item);
@@ -15291,9 +15476,13 @@ function SearchTriggerPreview({
                 </p>
                 {/* Attached image, between title and body —
                     same stage as the body, so they reveal together. */}
-                {best.media?.blobUrl && (
+                {(best.mediaList ?? (best.media ? [best.media] : [])).length > 0 && (
                   <div className="trig-stage trig-stage-3 mt-2.5">
-                    <ReplyMediaBlock media={best.media} title={best.title} compact />
+                    <ReplyMediaBlock
+                      mediaList={best.mediaList ?? (best.media ? [best.media] : [])}
+                      title={best.title}
+                      compact
+                    />
                   </div>
                 )}
                 {/* The full reply, complete — this is why the box

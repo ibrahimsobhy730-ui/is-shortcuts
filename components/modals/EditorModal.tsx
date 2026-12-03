@@ -365,17 +365,21 @@ export function EditorModal({
   };
 
   /* ---------- reply media ----------
-     An image attached to THIS reply (existing replies only —
-     a new reply has no id yet, so attach needs it saved first).
-     IMAGES ONLY — video upload was cancelled by the owner
-     2026-11-26. The image is copied WITH the reply text in one
+     Up to 3 images attached to THIS reply (existing replies
+     only — a new reply has no id yet, so attach needs it saved
+     first). The owner's 2026-11-26 cap: 3 images, in position
+     order; the images are copied WITH the reply text in one
      clipboard write (see copy-media.ts).
+     IMAGES ONLY — video upload was cancelled by the owner
+     2026-11-26.
      The file goes straight from the browser to Vercel Blob
      (upload() + the /api/media/upload token route); attachMedia
      then records the reference. Media is NOT part of
      buildPayload/autosave/draft — attach/remove are their own
      mutations, so the editor's save/dirty logic never sees them. */
-  const [media, setMedia] = useState(item?.media ?? null);
+  const [mediaList, setMediaList] = useState(
+    item?.mediaList ?? (item?.media ? [item.media] : []),
+  );
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [mediaUploading, setMediaUploading] = useState(false);
   const [mediaProgress, setMediaProgress] = useState(0);
@@ -386,7 +390,9 @@ export function EditorModal({
      callback until the response arrives). */
   const [mediaWaiting, setMediaWaiting] = useState(false);
   const [mediaRemoving, setMediaRemoving] = useState(false);
-  const [confirmRemoveMedia, setConfirmRemoveMedia] = useState(false);
+  /* Which image's delete is armed (two-step confirm, per image);
+     null = none armed. */
+  const [confirmRemoveMediaId, setConfirmRemoveMediaId] = useState<number | null>(null);
   /* True when the server said Blob storage is not connected yet
      (503 «التخزين مش متظبط…») — attach stays disabled with that
      exact hint until the store exists. */
@@ -428,8 +434,15 @@ export function EditorModal({
       img.src = url;
     });
 
-  const uploadMediaFile = async (file: File) => {
-    if (!item) return;
+  /* Adds one image; returns true only when it landed and the
+     list updated. The 3-image cap is enforced here too (the
+     server is the final authority — it throws past 3). */
+  const uploadMediaFile = async (file: File): Promise<boolean> => {
+    if (!item) return false;
+    if (mediaList.length >= 3) {
+      setMediaError("وصلت لحد 3 صور للرد ده — امسح واحدة الأول عشان تضيف غيرها");
+      return false;
+    }
     setMediaError(null);
     setMediaStorageDown(false);
     /* Stage tracking (2026-11-26): every failure names the stage
@@ -444,12 +457,12 @@ export function EditorModal({
       setMediaError(
         withStage("الصورة لازم تكون JPG أو PNG أو WebP — الـ GIF مش مدعوم دلوقتي"),
       );
-      return;
+      return false;
     }
     const cap = 8 * 1024 * 1024;
     if (file.size > cap) {
       setMediaError(withStage("الصورة أكبر من 8 ميجا — جرّب صورة أصغر"));
-      return;
+      return false;
     }
     /* Preflight: the Blob endpoint either answers from this
        browser or it doesn't — find out before starting a doomed
@@ -457,7 +470,7 @@ export function EditorModal({
     stage = "فحص الاتصال";
     if (!(await checkBlobReachable())) {
       setMediaError(withStage(uploadErrorMessage("unreachable")));
-      return;
+      return false;
     }
     setMediaUploading(true);
     setMediaProgress(0);
@@ -581,8 +594,9 @@ export function EditorModal({
         width,
         height,
       });
-      setMedia(saved.media);
+      setMediaList(saved.mediaList);
       queryClient.invalidateQueries({ queryKey: ["shortcuts", token] });
+      return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "الرفع متمّش — حاول تاني";
       if (msg.includes("التخزين مش متظبط")) setMediaStorageDown(true);
@@ -615,6 +629,7 @@ export function EditorModal({
         base = uploadErrorMessage(classified);
       }
       setMediaError(withStage(base));
+      return false;
     } finally {
       window.clearTimeout(timeoutId);
       window.clearInterval(watchdogId);
@@ -624,15 +639,35 @@ export function EditorModal({
     }
   };
 
+  /* Adds several files at once (the input takes `multiple`):
+     only the remaining slots (3 max) are uploaded, one after the
+     other; files past the cap are skipped with a note instead of
+     failing silently. */
+  const uploadMediaFiles = async (files: File[]) => {
+    const slots = Math.max(0, 3 - mediaList.length);
+    if (slots === 0) {
+      setMediaError("وصلت لحد 3 صور للرد ده — امسح واحدة الأول عشان تضيف غيرها");
+      return;
+    }
+    const picked = files.slice(0, slots);
+    let anyFailed = false;
+    for (const f of picked) {
+      if (!(await uploadMediaFile(f))) anyFailed = true;
+    }
+    if (files.length > picked.length && !anyFailed) {
+      setMediaError("وصلت لحد 3 صور — اتضاف أول 3 بس");
+    }
+  };
+
   /* Removal deletes the Blob object too (when no other reply
-     still references it) — hence the confirm step. */
-  const removeMediaFile = async () => {
-    if (!item || !media) return;
+     still references it) — hence the confirm step, per image. */
+  const removeMediaFile = async (mediaId: number) => {
+    if (!item) return;
     setMediaRemoving(true);
     try {
-      await api.removeMedia({ token, shortcutId: item.id });
-      setMedia(null);
-      setConfirmRemoveMedia(false);
+      await api.removeMedia({ token, shortcutId: item.id, mediaId });
+      setMediaList((prev) => prev.filter((m) => m.id !== mediaId));
+      setConfirmRemoveMediaId(null);
       queryClient.invalidateQueries({ queryKey: ["shortcuts", token] });
     } catch (e) {
       setMediaError(e instanceof Error ? e.message : "المسح متمّش — حاول تاني");
@@ -787,57 +822,64 @@ export function EditorModal({
             <div className="mt-3 flex flex-col gap-3">
               {!item ? (
                 <p className="text-[13px] leading-relaxed text-[var(--dim)]">
-                  احفظ الرد الأول، وبعدين تقدر تضيف صورة من هنا — الوسائط بتتربط بالرد بعد ما يتحفظ.
+                  احفظ الرد الأول، وبعدين تقدر تضيف لحد 3 صور من هنا — الوسائط بتتربط بالرد بعد ما يتحفظ.
                 </p>
               ) : mediaStorageDown ? (
                 <p role="alert" className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-3 text-[13px] font-bold leading-relaxed text-[var(--dim)]">
                   التخزين مش متظبط على السيرفر — الصور مش متاحة دلوقتي
                 </p>
-              ) : media ? (
-                <>
-                  <ReplyMediaBlock media={media} title={title || item.title} />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={mediaUploading || mediaRemoving}
-                      onClick={() => imageInputRef.current?.click()}
-                      className="lux-btn flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)] disabled:opacity-60"
-                    >
-                      <Icon d={I.image} size={15} />
-                      استبدال بصورة
-                    </button>
-                    <button
-                      type="button"
-                      disabled={mediaUploading || mediaRemoving}
-                      onClick={() => {
-                        if (confirmRemoveMedia) void removeMediaFile();
-                        else {
-                          setConfirmRemoveMedia(true);
-                          window.setTimeout(() => setConfirmRemoveMedia(false), 3000);
-                        }
-                      }}
-                      className={`lux-btn flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-bold disabled:opacity-60 ${confirmRemoveMedia ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--danger)]"}`}
-                    >
-                      <Icon d={I.trash} size={15} />
-                      {mediaRemoving ? "بيتمسح…" : confirmRemoveMedia ? "متأكد؟ الملف هيتمسح من التخزين" : "مسح الوسائط"}
-                    </button>
-                  </div>
-                </>
               ) : (
                 <>
+                  {mediaList.length > 0 && (
+                    <>
+                      <ReplyMediaBlock mediaList={mediaList} title={title || item.title} />
+                      <div className="flex flex-wrap items-center gap-2">
+                        {mediaList.map((m, i) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            disabled={mediaUploading || mediaRemoving}
+                            onClick={() => {
+                              if (confirmRemoveMediaId === m.id) void removeMediaFile(m.id);
+                              else {
+                                setConfirmRemoveMediaId(m.id);
+                                window.setTimeout(() => setConfirmRemoveMediaId(null), 3000);
+                              }
+                            }}
+                            className={`lux-btn flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-bold disabled:opacity-60 ${confirmRemoveMediaId === m.id ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--danger)]"}`}
+                          >
+                            <Icon d={I.trash} size={15} />
+                            {mediaRemoving && confirmRemoveMediaId === m.id
+                              ? "بيتمسح…"
+                              : confirmRemoveMediaId === m.id
+                                ? "متأكد؟ الملف هيتمسح من التخزين"
+                                : `امسح صورة ${i + 1}`}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={mediaUploading}
+                      disabled={mediaUploading || mediaList.length >= 3}
                       onClick={() => imageInputRef.current?.click()}
-                      className="lux-btn flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-[13px] font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] disabled:opacity-60"
+                      className={
+                        mediaList.length === 0
+                          ? "lux-btn flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-[13px] font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] disabled:opacity-60"
+                          : "lux-btn flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-[13px] font-bold text-[var(--dim)] hover:text-[var(--text)] disabled:opacity-60"
+                      }
                     >
                       <Icon d={I.image} size={15} />
-                      أضف صورة
+                      {mediaList.length === 0
+                        ? "أضف صور"
+                        : mediaList.length >= 3
+                          ? "وصلت لحد 3 صور"
+                          : "أضف صورة"}
                     </button>
                   </div>
                   <p className="text-xs leading-relaxed text-[var(--dim)]">
-                    صورة JPG أو PNG أو WebP لحد 8 ميجا (بتتصغّر لـ 1600px قبل الرفع). الـ GIF مش مدعوم دلوقتي. الصورة بتتنسخ مع النص في نسخة واحدة.
+                    لحد 3 صور JPG أو PNG أو WebP، كل واحدة لحد 8 ميجا (بتتصغّر لـ 1600px قبل الرفع). الـ GIF مش مدعوم دلوقتي. الصور بتتنسخ مع النص في نسخة واحدة.
                   </p>
                 </>
               )}
@@ -864,12 +906,13 @@ export function EditorModal({
                 ref={imageInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
+                multiple
                 className="hidden"
-                aria-label="اختيار صورة"
+                aria-label="اختيار صور"
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
+                  const files = e.target.files ? Array.from(e.target.files) : [];
                   e.target.value = "";
-                  if (f) void uploadMediaFile(f);
+                  if (files.length > 0) void uploadMediaFiles(files);
                 }}
               />
             </div>

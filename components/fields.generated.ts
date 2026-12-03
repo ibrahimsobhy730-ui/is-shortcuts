@@ -222,6 +222,12 @@ export const FIELDS = {
       "step": 1,
       "required": true,
       "min": 1
+    },
+    "mediaId": {
+      "name": "mediaId",
+      "type": "number",
+      "step": 1,
+      "min": 1
     }
   },
   "exportFullBackup": {
@@ -365,6 +371,91 @@ export const FIELDS = {
       "type": "number",
       "step": 1,
       "min": 1
+    }
+  },
+  "listReplyVersions": {
+    "token": {
+      "name": "token"
+    },
+    "id": {
+      "name": "id",
+      "type": "number",
+      "step": 1,
+      "required": true,
+      "min": 1
+    }
+  },
+  "restoreReplyVersion": {
+    "token": {
+      "name": "token"
+    },
+    "id": {
+      "name": "id",
+      "type": "number",
+      "step": 1,
+      "required": true,
+      "min": 1
+    },
+    "versionId": {
+      "name": "versionId",
+      "type": "number",
+      "step": 1,
+      "required": true,
+      "min": 1
+    }
+  },
+  "shareReply": {
+    "token": {
+      "name": "token"
+    },
+    "id": {
+      "name": "id",
+      "type": "number",
+      "step": 1,
+      "required": true,
+      "min": 1
+    },
+    "email": {
+      "name": "email",
+      "maxLength": 200
+    }
+  },
+  "shareFolder": {
+    "token": {
+      "name": "token"
+    },
+    "id": {
+      "name": "id",
+      "type": "number",
+      "step": 1,
+      "required": true,
+      "min": 1
+    },
+    "email": {
+      "name": "email",
+      "maxLength": 200
+    }
+  },
+  "listNotifications": {
+    "token": {
+      "name": "token"
+    }
+  },
+  "markNotificationRead": {
+    "token": {
+      "name": "token"
+    },
+    "id": {
+      "name": "id",
+      "type": "number",
+      "step": 1,
+      "required": true,
+      "min": 1
+    }
+  },
+  "markAllNotificationsRead": {
+    "token": {
+      "name": "token"
     }
   },
   "deleteShortcut": {

@@ -323,10 +323,13 @@ export const notifications = pgTable("notifications", {
    stays, always "image"). The bytes
    live in Vercel Blob (public URLs, see app/api/media/upload);
    this table holds only the reference + display metadata, never
-   the bytes. One media per reply (unique shortcut_id); deleting
-   the reply deletes its media row (ON DELETE CASCADE) — the Blob
-   object itself is deleted by the action handlers with a refcount
-   guard, since a duplicated reply shares the same Blob object. */
+   the bytes. Up to 3 images per reply (position 1–3, ordered);
+   deleting the reply deletes its media rows (ON DELETE CASCADE) —
+   the Blob object itself is deleted by the action handlers with a
+   refcount guard, since a duplicated reply shares the same Blob
+   object. `position` already exists on live (setup-db.ts migrates
+   it with DEFAULT 1, so pre-existing single images keep
+   position 1) — this column only aligns the app schema with it. */
 export const replyMedia = pgTable("reply_media", {
   id: serial("id").primaryKey(),
   shortcutId: integer("shortcut_id")
@@ -335,6 +338,7 @@ export const replyMedia = pgTable("reply_media", {
   userId: integer("user_id")
     .notNull()
     .references(() => users.id),
+  position: integer("position").notNull().default(1),
   kind: text("kind").notNull(),
   blobUrl: text("blob_url").notNull(),
   blobPathname: text("blob_pathname").notNull(),

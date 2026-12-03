@@ -1187,6 +1187,8 @@ body:has(.sidebar-resize-active) { cursor: col-resize; user-select: none; }
   --rl-ring: color-mix(in srgb, var(--accent-strong) 45%, #ffffff);
 }
 .royal-lux-pill {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(135deg, var(--rl-hi) 0%, var(--rl-mid) 42%, var(--rl-lo) 100%);
   color: var(--accent-ink);
   border: 1px solid var(--rl-ring);
@@ -1194,13 +1196,54 @@ body:has(.sidebar-resize-active) { cursor: col-resize; user-select: none; }
     0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
     0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent),
     0 10px 30px color-mix(in srgb, var(--accent-strong) 42%, transparent);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
+}
+/* Sheen sweep on ::before — ::after belongs to the tooltip, so
+   the sweep cannot live there: the tooltip rule (0,2,1) beats
+   .btn-lux::after (0,1,1) on `content`, and the sweep would
+   never render (that is also why the rail button's sweep is
+   dead — same conflict). The tooltip itself lives on the wrapper
+   span, so this button's overflow:hidden clips the sweep to the
+   pill shape without clipping the tooltip. */
+.royal-lux-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(115deg, transparent 32%, oklch(1 0 0 / 0.26) 50%, transparent 68%);
+  transform: translateX(-130%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+[dir="rtl"] .royal-lux-pill::before { transform: translateX(130%); }
+@media (hover: hover) {
+  .royal-lux-pill:hover { filter: brightness(1.07); transform: translateY(-1px); }
+  .royal-lux-pill:hover::before { transform: translateX(130%); }
+  [dir="rtl"] .royal-lux-pill:hover::before { transform: translateX(-130%); }
+}
+/* The FolderPlus icon itself animates on hover (owner correction
+   2026-12-03 19:11 EET — «الايقونة الموجودة مبتعملش انيميشن»):
+   a small bounce + the + grows and turns a quarter-turn (into a
+   ×) — one smooth reversible transition, transform only, so it
+   glides back on mouse-leave instead of snapping. Disabled under
+   prefers-reduced-motion. */
+.royal-lux-pill svg {
+  transition: transform 260ms cubic-bezier(0.3, 1.3, 0.4, 1);
 }
 @media (hover: hover) {
-  .royal-lux-pill:hover { filter: brightness(1.07); }
+  .royal-lux-pill:hover svg {
+    transform: translateY(-2px) scale(1.25) rotate(90deg);
+  }
 }
-/* Rail: keep .btn-lux (sheen sweep + press) and override only the
-   fill + glow with the royal gradient. Specificity (0,2,0) beats
-   .btn-lux (0,1,0). */
+@media (prefers-reduced-motion: reduce) {
+  .royal-lux-pill svg { transition: none; }
+}
+/* Rail: keep .btn-lux (press) and override only the fill + glow
+   with the royal gradient. Specificity (0,2,0) beats .btn-lux
+   (0,1,0). NOTE: the .btn-lux ::after sweep is DEAD here — ::after
+   is owned by the tooltip (the tooltip rule (0,2,1) beats
+   .btn-lux::after (0,1,1) on `content`; confirmed on the preview:
+   rail ::after content = none). The sweep lives on ::before below. */
 .btn-lux.royal-lux-rail {
   background: linear-gradient(160deg, var(--rl-hi) 0%, var(--rl-mid) 45%, var(--rl-lo) 100%);
   color: var(--accent-ink);
@@ -1210,6 +1253,46 @@ body:has(.sidebar-resize-active) { cursor: col-resize; user-select: none; }
     0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent),
     0 8px 24px color-mix(in srgb, var(--accent-strong) 40%, transparent);
 }
+/* Rail «اختصار جديد» + expanded twin: sheen on ::before (the pill
+   pattern). Same 115° white wash, same 0.65s ease, RTL-aware;
+   transform/opacity only. Disabled under prefers-reduced-motion.
+   `sheen-before` is the expanded twin's marker class — its fill
+   stays the plain .btn-lux gradient (look unchanged); only the
+   sweep is added. */
+.btn-lux.royal-lux-rail::before,
+.btn-lux.sheen-before::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(115deg, transparent 32%, oklch(1 0 0 / 0.26) 50%, transparent 68%);
+  transform: translateX(-130%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+[dir="rtl"] .btn-lux.royal-lux-rail::before,
+[dir="rtl"] .btn-lux.sheen-before::before { transform: translateX(130%); }
+@media (hover: hover) {
+  .btn-lux.royal-lux-rail:hover::before,
+  .btn-lux.sheen-before:hover::before { transform: translateX(130%); }
+  [dir="rtl"] .btn-lux.royal-lux-rail:hover::before,
+  [dir="rtl"] .btn-lux.sheen-before:hover::before { transform: translateX(-130%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-lux.royal-lux-rail::before,
+  .btn-lux.sheen-before::before { transition: none; }
+}
+/* In the collapsed rail the tooltip is suppressed by design (the
+   .sidebar-rail rule — a 72px rail cannot show a tooltip without
+   clipping), so overflow:hidden here clips nothing visible: it only
+   keeps the sweep inside the button's rounded shape. Scoped to
+   .sidebar-rail AND [data-tip] (0,4,0) on purpose — the minifier
+   merges the .btn-lux[data-tip] clip-release into
+   :is(.btn-lux[data-tip], .copy-cta[data-tip]:not(:has(...))),
+   and :is() adopts its most specific argument (0,3,0), so a plain
+   (0,3,0) scope would lose to it on source order. Do NOT simplify
+   this selector back to (0,3,0). */
+.sidebar-rail .btn-lux.royal-lux-rail[data-tip] { overflow: hidden; }
 /* Add card: dashed accent border, soft accent tint, accent ring
    + title; the hint stays a muted accent-tinted dim. */
 .royal-lux-addcard {
@@ -1228,6 +1311,85 @@ body:has(.sidebar-resize-active) { cursor: col-resize; user-select: none; }
 }
 .royal-lux-addcard .rl-title { color: var(--accent-strong); }
 .royal-lux-addcard .rl-hint { color: color-mix(in srgb, var(--accent) 55%, var(--dim)); }
+
+/* Scroll-to-top: its own royal-lux class — NEVER .btn-lux, because
+   .btn-lux sets `position: relative` and (same specificity, later
+   in the cascade) beats Tailwind's `fixed`. That is exactly how
+   this button ended up in-flow at the bottom of the document,
+   offset 20px past the screen edge (reproduced 2026-12-03: the
+   computed position was `relative`, rect x=366 right=410 on a
+   390px viewport — a thin clipped sliver, never a floating
+   button). Fixed 48px, clear of the mobile bottom nav (96px up),
+   24px from the corner on desktop. Entrance reuses .animate-pop
+   (transform/opacity only, and only under no-preference). */
+.royal-lux-scrolltop {
+  position: fixed;
+  inset-inline-end: 20px;
+  bottom: 96px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background: linear-gradient(160deg, var(--rl-hi) 0%, var(--rl-mid) 45%, var(--rl-lo) 100%);
+  color: var(--accent-ink);
+  border: 1px solid var(--rl-ring);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent),
+    0 10px 28px color-mix(in srgb, var(--accent-strong) 42%, transparent);
+  cursor: pointer;
+}
+@media (min-width: 640px) {
+  .royal-lux-scrolltop { inset-inline-end: 24px; }
+}
+@media (min-width: 1024px) {
+  .royal-lux-scrolltop { bottom: 24px; }
+}
+@media (hover: hover) {
+  .royal-lux-scrolltop:hover { filter: brightness(1.07); }
+}
+.royal-lux-scrolltop:active { transform: scale(0.96); }
+
+/* Folder icon picker — arc entrance + royal-lux selected tile
+   (2026-12-03 icons pass). Tiles enter along a curve: they rise
+   from below, tilted by --arc (their column's distance from the
+   grid centre), settling flat — staggered by --i, capped at 24 so
+   a 490-tile grid never takes more than ~340ms to settle. Hover
+   lifts the tile along the same curve with a soft accent glow.
+   Everything is transform/opacity/box-shadow only; the animation
+   runs ONLY under no-preference, and `backwards` fill (not
+   `both`) so the hover transform still applies after entrance. */
+@keyframes icon-arc-in {
+  from { opacity: 0; transform: translateY(14px) rotate(var(--arc, 0deg)) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .icon-tile-arc {
+    animation: icon-arc-in 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(min(var(--i, 0), 24) * 14ms);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease;
+  }
+  .icon-tile-arc:hover {
+    transform: translateY(-3px) rotate(calc(var(--arc, 0deg) * 0.5));
+    box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-tile-arc { transition: none; }
+}
+/* Selected tile: royal-lux gradient + ring, accent-following
+   (never a fixed gold) — same language as the gold buttons. */
+.icon-tile-lux {
+  background: linear-gradient(160deg, var(--rl-hi) 0%, var(--rl-mid) 45%, var(--rl-lo) 100%);
+  color: var(--accent-ink);
+  border: 1px solid var(--rl-ring);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 6px 18px -4px color-mix(in srgb, var(--accent-strong) 45%, transparent);
+}
 
 /* أي زر رئيسي آخر بملء التمييز المسطح يرث التدرّج والتوهّج */
 
@@ -1384,7 +1546,18 @@ button[class*="bg-[var(--accent-soft)]"] {
   border-radius: 9999px;
   border: 1px solid var(--border);
   background: var(--surface-alt);
-  overflow: hidden;
+  /* visible لا hidden: الـ hidden كان يقصّ تلميحات أزرار الكارت
+     (فوقها) — والزوايا الخارجية للأزرار الطرفية مستديرة الآن
+     بنفسها فتحافظ الحبّة على شكلها. */
+  overflow: visible;
+}
+.card-action-group > button:first-child {
+  border-start-start-radius: 9999px;
+  border-end-start-radius: 9999px;
+}
+.card-action-group > button:last-child {
+  border-start-end-radius: 9999px;
+  border-end-end-radius: 9999px;
 }
 .card-action-group > button {
   display: inline-flex;
@@ -2068,7 +2241,7 @@ button[aria-pressed="true"]:has(> svg.lucide-star) {
   bottom: calc(100% + 8px);
   z-index: 90;
   width: max-content;
-  max-width: min(240px, 78vw);
+  max-width: min(200px, 78vw);
   margin-inline: auto;
   padding: 6px 10px;
   border: 1px solid var(--border);
@@ -2090,6 +2263,18 @@ button[aria-pressed="true"]:has(> svg.lucide-star) {
 [data-tip][data-tip-pos="below"]::after {
   bottom: auto;
   top: calc(100% + 8px);
+}
+/* داخل السايدبار الضيق (٢٦٨px) القرص بعرض ٢٠٠px لا يتسع
+   أبدًا جنب حافة الشريط — قصّره لـ ١٩٠px حتى يبقى كاملًا
+   داخل الشريط. الشكل نفسه (القرص الأبيض) لا يتغير. */
+.modern-sidebar [data-tip]::after {
+  max-width: 190px;
+}
+/* تلميح ضيّق لنص طويل على زر صغير: بعرض 150px يلتفّ النص
+   على 3 أسطر فيلتئم التلميح في كل مواضع الزر (390 و1440)
+   دون قصّ من أي حافة — بلاغ التلميحات 2026-12-03. */
+[data-tip][data-tip-narrow]::after {
+  max-width: min(150px, 78vw);
 }
 [data-tip][data-tip-align="start"]::after {
   inset-inline-start: 0;
@@ -2134,6 +2319,23 @@ button[aria-pressed="true"]:has(> svg.lucide-star) {
 }
 @media (prefers-reduced-motion: reduce) {
   [data-tip]::after { animation: none; }
+}
+/* في وضع الـ rail (٧٢px) لا يتسع أي تلميح داخل الشريط أبدًا —
+   حاوية التمرير تقصّه فيظهر مقصوصًا في مكان غلط (بلاغ المالك
+   2026-12-03: «تصدير القائ…» / «إضاف…»). يُكتم التلميح هناك؛
+   أيقونة الزر + اسمه تحتها يوضحان وظيفته أصلًا. */
+.sidebar-rail [data-tip]:not([data-tip=""]):hover::after,
+.sidebar-rail [data-tip]:not([data-tip=""]):focus-visible::after {
+  content: none;
+  opacity: 0;
+  animation: none;
+}
+/* في وضع الـ rail يُلغى حدّ اللوح الزجاجي حتى لا يظهر كخط رفيع
+   بطول الشاشة جنب المحتوى — بلاغ المالك 2026-12-03. الحدّ
+   الحقيقي يأتي من .modern-sidebar (border: 1px solid) لا من
+   border-e، لذلك يُلغى هنا لا في App.tsx. */
+.sidebar-rail {
+  border: none;
 }
 @media (pointer: coarse) {
   .tree-grip { display: none; }

@@ -8,14 +8,19 @@
    cancelled entirely — no video copy/download path exists anywhere
    in the app anymore. The truth table:
    - text only            → writeText(text)
-   - text + image         → ONE ClipboardItem({ "text/plain", "image/png" })
-                            in ONE write(); the image is converted to
-                            PNG first (JPEG/WebP are not portable
-                            clipboard image types). Paste into
-                            WhatsApp Web / Chatwoot is EXPECTED to
-                            take the richest format — unverified live. */
+   - text + images (1–3)  → the images are composited into ONE PNG
+                            (vertical stack) and written with the
+                            text in ONE ClipboardItem({ "text/plain",
+                            "image/png" }) in ONE write(); the images
+                            are converted to PNG first (JPEG/WebP are
+                            not portable clipboard image types).
+                            Paste into WhatsApp Web / Chatwoot is
+                            EXPECTED to take the richest format —
+                            unverified live. */
 
 export type MediaRef = {
+  id: number;
+  position: number;
   kind: "image";
   blobUrl: string;
   blobPathname: string;
@@ -28,13 +33,17 @@ export type MediaRef = {
 
 export type CopyPlan =
   | { mode: "text" }
-  | { mode: "text-image"; imageUrl: string };
+  | { mode: "text-images"; imageUrls: string[] };
 
-/** Which copy the reply needs, from its attached media (if any). */
-export function planCopy(media: MediaRef): CopyPlan {
-  if (!media) return { mode: "text" };
-  if (media.kind === "image") return { mode: "text-image", imageUrl: media.blobUrl };
-  return { mode: "text" };
+/** Which copy the reply needs, from its attached media (if any).
+    Takes the reply's media list (position order); a single ref is
+    accepted too and treated as a one-image list. */
+export function planCopy(media: MediaRef | MediaRef[]): CopyPlan {
+  const list = (Array.isArray(media) ? media : [media])
+    .filter((m): m is NonNullable<MediaRef> => !!m && m.kind === "image")
+    .sort((a, b) => a.position - b.position);
+  if (list.length === 0) return { mode: "text" };
+  return { mode: "text-images", imageUrls: list.map((m) => m.blobUrl) };
 }
 
 /** Copy-button labels for a reply with this media. short = the
@@ -58,11 +67,14 @@ export function copyButtonLabels(short = false): {
     to «اتنسخ» or staying silent. */
 export const COPY_FILL_NOTE = "كمّل البيانات…";
 
-/** Toast when the image could not be converted/copied but the
+/** Toast when the image(s) could not be converted/copied but the
     text did land: the copy fell back to text-only, honestly. */
-export function imageFallbackToast(): { text: string; kind: "error" } {
+export function imageFallbackToast(count = 1): { text: string; kind: "error" } {
   return {
-    text: "اتنسخ النص بس — الصورة ما اتنسختش، نزّلها من التفاصيل",
+    text:
+      count > 1
+        ? "اتنسخ النص بس — الصور ما اتنسختش، نزّلهم من التفاصيل"
+        : "اتنسخ النص بس — الصورة ما اتنسختش، نزّلها من التفاصيل",
     kind: "error",
   };
 }
@@ -85,7 +97,7 @@ export const COPY_FAILED_TEXT = "النسخ متعذر هنا";
    tested (scripts/verify-copy-media.mjs), and no path in the app
    can silently drop the image while claiming success:
    - text: the text write alone decides everything.
-   - text-image: the combined text+image write MUST land for a
+   - text-images: the combined text+images write MUST land for a
      full success. A failed combined write falls back to a plain
      text write; only if that lands too is the copy a (text-only)
      success — with the honest imageFallbackToast, never the
@@ -112,12 +124,16 @@ export function copyOutcome(
       ? { button: "copied", toast: copySuccessToast(title), recordUse: true }
       : { button: "failed", toast: { text: COPY_FAILED_TEXT, kind: "error" }, recordUse: false };
   }
-  /* text-image */
+  /* text-images */
   if (steps.combinedOk) {
     return { button: "copied", toast: copySuccessToast(title), recordUse: true };
   }
   if (steps.textOk) {
-    return { button: "copied", toast: imageFallbackToast(), recordUse: true };
+    return {
+      button: "copied",
+      toast: imageFallbackToast(plan.imageUrls.length),
+      recordUse: true,
+    };
   }
   return { button: "failed", toast: { text: COPY_FAILED_TEXT, kind: "error" }, recordUse: false };
 }

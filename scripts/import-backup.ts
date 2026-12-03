@@ -327,9 +327,9 @@ try {
         );
         if (shortcutExists.rows.length === 0) continue;
         nMedia += await ins(
-          `INSERT INTO reply_media (id, shortcut_id, user_id, kind, blob_url, blob_pathname, content_type, byte_size, width, height, duration_ms, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (id) DO NOTHING`,
-          [m.id, m.shortcutId, m.userId, m.kind, m.blobUrl, m.blobPathname, m.contentType ?? "", m.byteSize ?? 0, m.width ?? null, m.height ?? null, m.durationMs ?? null, m.createdAt ?? new Date(), m.updatedAt ?? new Date()],
+          `INSERT INTO reply_media (id, shortcut_id, user_id, position, kind, blob_url, blob_pathname, content_type, byte_size, width, height, duration_ms, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (id) DO NOTHING`,
+          [m.id, m.shortcutId, m.userId, typeof m.position === "number" ? m.position : 1, m.kind, m.blobUrl, m.blobPathname, m.contentType ?? "", m.byteSize ?? 0, m.width ?? null, m.height ?? null, m.durationMs ?? null, m.createdAt ?? new Date(), m.updatedAt ?? new Date()],
         );
       }
       let nAvatars = 0;

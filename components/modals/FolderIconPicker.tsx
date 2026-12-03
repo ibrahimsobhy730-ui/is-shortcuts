@@ -1,11 +1,14 @@
 "use client";
 
 /* Folder icon picker — extracted from components/App.tsx (2026-11-26
-   lightness split). The picker catalogue (FOLDER_ICON_OPTIONS, 128
-   icons) only loads when the picker opens; App.tsx loads this file
-   via next/dynamic. Shared leaf items come from "../App". */
+   lightness split). The catalogue is 490 icons: the original 127
+   (App.tsx FOLDER_ICON_OPTIONS — keys and labels untouched, their
+   categories live in folder-icon-catalog.ts) + 365 new ones that
+   live ONLY in the lazy folder-icon-catalog module, so first-load
+   JS never grows. The picker itself loads via next/dynamic.
+   Shared leaf items come from "../App". */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pipette, Search, Sparkles } from "lucide-react";
 import {
   FOLDER_COLOR_OPTIONS,
@@ -14,13 +17,25 @@ import {
   Icon,
   isCustomColor,
 } from "../App";
+import {
+  EXTRA_FOLDER_ICONS,
+  FOLDER_ICON_CATEGORIES,
+  FOLDER_ICON_CATEGORY_BY_KEY,
+  type FolderIconCategoryKey,
+  type FolderIconOption,
+} from "./folder-icon-catalog";
 import type { Lang } from "../App";
 
 /* ---------- folder icon picker ----------
    One grid used by both the create sheet and the folder settings:
    «تلقائية» (null) first — the icon follows the folder's name —
    then every catalogue icon as a labelled tile. The selected tile
-   wears the accent fill; the rest stay quiet hairline tiles. */
+   wears the royal-lux gradient (accent-following, same language
+   as the gold buttons); the rest stay quiet hairline tiles that
+   lift along a curve on hover. Tiles enter along an arc
+   (translate + tilt, transform/opacity only, staggered) when the
+   picker opens or the category changes; reduced motion gets no
+   animation at all. */
 
 export function FolderIconPicker({
   value,
@@ -46,8 +61,9 @@ export function FolderIconPicker({
   onColorChange?: (key: string | null) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [cat, setCat] = useState<FolderIconCategoryKey | "all">("all");
   const tile =
-    "icon-tile flex flex-col items-center justify-center gap-1 rounded-[10px] border px-1 py-2 text-center";
+    "icon-tile icon-tile-arc flex flex-col items-center justify-center gap-1 rounded-[10px] border px-1 py-2 text-center";
   /* The colour wheel's state, derived once here: the folder's
      custom hex when it wears one, and the wheel's resting value
      (the named colour's swatch, so the wheel opens on the colour
@@ -57,15 +73,46 @@ export function FolderIconPicker({
     customColor ??
     FOLDER_COLOR_OPTIONS.find((o) => o.key === colorValue)?.swatch ??
     "#1668C4";
+  /* The full catalogue: original 127 (category from the map) +
+     the 365 lazy extras. Built once — the module is already in
+     the picker's chunk, so this costs nothing on first load. */
+  const all: FolderIconOption[] = useMemo(
+    () => [
+      ...FOLDER_ICON_OPTIONS.map((o) => ({
+        ...o,
+        cat: FOLDER_ICON_CATEGORY_BY_KEY[o.key] ?? "general",
+      })),
+      ...EXTRA_FOLDER_ICONS,
+    ],
+    [],
+  );
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const o of all) m.set(o.cat, (m.get(o.cat) ?? 0) + 1);
+    return m;
+  }, [all]);
   const q = query.trim().toLowerCase();
-  const visible = q
-    ? FOLDER_ICON_OPTIONS.filter(
+  const visible = useMemo(() => {
+    if (q) {
+      return all.filter(
         (o) =>
           o.ar.includes(query.trim()) ||
           o.en.toLowerCase().includes(q) ||
           o.key.includes(q),
-      )
-    : FOLDER_ICON_OPTIONS;
+      );
+    }
+    if (cat === "all") return all;
+    return all.filter((o) => o.cat === cat);
+  }, [all, q, cat, query]);
+  /* Arc tilt per tile: the column's distance from the grid centre
+     (7 columns on sm+, 4 on mobile — the 7-based sweep still
+     reads as a gentle curve on 4). The entrance animation
+     consumes --arc and --i (stagger, capped at 24). */
+  const arcStyle = (idx: number) =>
+    ({
+      "--i": idx,
+      "--arc": `${((idx % 7) - 3) * 1.5}deg`,
+    }) as React.CSSProperties;
   return (
     <div>
       <div className="relative mb-2">
@@ -76,13 +123,41 @@ export function FolderIconPicker({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={lang === "en" ? "Search icons…" : "ابحث في الأيقونات…"}
+          placeholder={lang === "en" ? `Search ${all.length} icons…` : `ابحث في ${all.length} أيقونة…`}
           aria-label={lang === "en" ? "Search icons" : "بحث في الأيقونات"}
           className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface)] py-2 pe-3 ps-9 text-sm text-[var(--text)] placeholder:text-[var(--faint)] focus:border-[var(--border-strong)] focus:outline-none"
         />
       </div>
-    <div className={`grid ${compact ? "max-h-40" : "max-h-64"} grid-cols-4 gap-1.5 overflow-y-auto overscroll-contain pe-0.5 sm:grid-cols-7`} role="radiogroup" aria-label={lang === "en" ? "Folder icon" : "أيقونة المجلد"}>
       {!q && (
+        <div className="mb-2 flex gap-1.5 overflow-x-auto overscroll-contain pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={lang === "en" ? "Icon categories" : "تصنيفات الأيقونات"}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cat === "all"}
+            onClick={() => setCat("all")}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${cat === "all" ? "bg-[var(--accent)] text-[var(--accent-ink)]" : "bg-[var(--surface-alt)] text-[var(--dim)] hover:text-[var(--text)]"}`}
+          >
+            {lang === "en" ? `All · ${all.length}` : `الكل · ${all.length}`}
+          </button>
+          {FOLDER_ICON_CATEGORIES.map((c) => {
+            const active = cat === c.key;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCat(c.key)}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${active ? "bg-[var(--accent)] text-[var(--accent-ink)]" : "bg-[var(--surface-alt)] text-[var(--dim)] hover:text-[var(--text)]"}`}
+              >
+                {lang === "en" ? `${c.en} · ${counts.get(c.key) ?? 0}` : `${c.ar} · ${counts.get(c.key) ?? 0}`}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    <div key={cat} className={`grid ${compact ? "max-h-40" : "max-h-64"} grid-cols-4 gap-1.5 overflow-y-auto overscroll-contain pe-0.5 sm:grid-cols-7`} role="radiogroup" aria-label={lang === "en" ? "Folder icon" : "أيقونة المجلد"}>
+      {!q && cat === "all" && (
       <button
         type="button"
         role="radio"
@@ -90,13 +165,14 @@ export function FolderIconPicker({
         aria-label={lang === "en" ? "Automatic icon" : "أيقونة تلقائية"}
         data-tip={lang === "en" ? "Automatic — the icon follows the folder's name" : "تلقائية — الأيقونة بتتبع اسم المجلد وموضوعه"}
         onClick={() => onChange(null)}
-        className={`${tile} ${value === null ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"}`}
+        style={arcStyle(0)}
+        className={`${tile} ${value === null ? "icon-tile-lux" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"}`}
       >
         <Icon d={Sparkles} size={19} />
         <span className="text-[10.5px] font-bold leading-none">{lang === "en" ? "Auto" : "تلقائية"}</span>
       </button>
       )}
-      {visible.map((o) => {
+      {visible.map((o, idx) => {
         const active = value === o.key;
         return (
           <button
@@ -104,10 +180,12 @@ export function FolderIconPicker({
             type="button"
             role="radio"
             aria-checked={active}
+            data-cat={o.cat}
             aria-label={lang === "en" ? `Icon: ${o.en}` : `أيقونة: ${o.ar}`}
             data-tip={lang === "en" ? o.en : o.ar}
             onClick={() => onChange(o.key)}
-            className={`${tile} ${active ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"}`}
+            style={arcStyle(idx + 1)}
+            className={`${tile} ${active ? "icon-tile-lux" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"}`}
           >
             <Icon d={o.icon} size={19} />
             <span className="w-full truncate text-[10.5px] font-bold leading-none">{lang === "en" ? o.en : o.ar}</span>

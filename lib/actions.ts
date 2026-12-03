@@ -9,8 +9,13 @@ import { del as blobDel } from "@vercel/blob";
 /* One image attached to a reply (see replyMedia in
    lib/schema.ts). IMAGES ONLY — video was cancelled by the owner
    2026-11-26. The bytes live in Vercel Blob; this is only the
-   reference + display metadata. null = the reply has no media. */
+   reference + display metadata. null = the reply has no media.
+   A reply holds up to 3 images (position 1–3, ordered) since the
+   2026-12-03 multi-image change — `id` identifies one row for
+   per-image removal, `position` orders the reply's images. */
 const mediaShape = z.object({
+  id: z.number(),
+  position: z.number(),
   kind: z.literal("image"),
   blobUrl: z.string(),
   blobPathname: z.string(),
@@ -34,8 +39,13 @@ const shortcutShape = z.object({
   folderId: z.number().nullable(),
   /* Attached image, or null. Joined in listShortcuts /
      listTrash; single-row actions return null (a fresh reply has
-     no media, and attach/remove go through their own actions). */
+     no media, and attach/remove go through their own actions).
+     `media` is the FIRST image (kept so every existing reader
+     keeps working); `mediaList` is ALL images in position order
+     (up to 3) — the editor, the display block and the copy path
+     read the list. */
   media: mediaShape.nullable(),
+  mediaList: z.array(mediaShape),
   sortOrder: z.number(),
   pinned: z.boolean(),
   favorite: z.boolean(),
@@ -329,6 +339,8 @@ type MediaRow = typeof schema.replyMedia.$inferSelect;
 
 function toMediaShape(row: MediaRow): z.infer<typeof mediaShape> {
   return {
+    id: row.id,
+    position: row.position,
     kind: "image",
     blobUrl: row.blobUrl,
     blobPathname: row.blobPathname,
@@ -340,7 +352,36 @@ function toMediaShape(row: MediaRow): z.infer<typeof mediaShape> {
   };
 }
 
-function toShape(row: ShortcutRow, media?: MediaRow | null): z.infer<typeof shortcutShape> {
+/* `mediaRows` are the reply's media rows in position order (up to
+   3). `media` stays the first row so old readers keep working;
+   `mediaList` carries them all. Callers that pass a single row
+   (duplicate) or none (create) keep their old call shape. */
+/* The LEFT JOIN in listShortcuts/listTrash yields one row per
+   (shortcut, media) — group the media rows per shortcut so a
+   3-image reply appears once, with its media in position order.
+   Insertion order of the Map is the query's shortcut order. */
+function groupShortcutMedia(
+  rows: Array<{ shortcut: ShortcutRow; media: MediaRow | null }>,
+): Array<{ shortcut: ShortcutRow; media: MediaRow[] }> {
+  const byId = new Map<number, { shortcut: ShortcutRow; media: MediaRow[] }>();
+  for (const r of rows) {
+    let g = byId.get(r.shortcut.id);
+    if (!g) {
+      g = { shortcut: r.shortcut, media: [] };
+      byId.set(r.shortcut.id, g);
+    }
+    if (r.media) g.media.push(r.media);
+  }
+  return [...byId.values()];
+}
+
+function toShape(
+  row: ShortcutRow,
+  media?: MediaRow | MediaRow[] | null,
+): z.infer<typeof shortcutShape> {
+  const rows = Array.isArray(media) ? media : media ? [media] : [];
+  const ordered = [...rows].sort((a, b) => a.position - b.position);
+  const first = ordered[0] ?? null;
   return {
     id: row.id,
     title: row.title,
@@ -351,7 +392,8 @@ function toShape(row: ShortcutRow, media?: MediaRow | null): z.infer<typeof shor
     extShortcut: row.extShortcut ?? "",
     source: row.source ?? "",
     folderId: row.folderId ?? null,
-    media: media ? toMediaShape(media) : null,
+    media: first ? toMediaShape(first) : null,
+    mediaList: ordered.map((m) => toMediaShape(m)),
     sortOrder: row.sortOrder,
     pinned: row.pinned,
     favorite: row.favorite ?? false,
@@ -2266,7 +2308,7 @@ export const Actions = {
 
   attachMedia: defineAction({
     description:
-      "Attaches an already-uploaded image (Vercel Blob) to one of the signed-in user's own replies, replacing any media it already had. Re-validates kind, content type, size, pathname shape and Blob host server-side.",
+      "Attaches an already-uploaded image (Vercel Blob) to one of the signed-in user's own replies, appending it after the images it already has (up to 3, position 1–3). Re-validates kind, content type, size, pathname shape and Blob host server-side.",
     request: z.object({
       token: z.string(),
       shortcutId: z.number().int().positive(),
@@ -2278,7 +2320,7 @@ export const Actions = {
       width: z.number().int().positive().nullable().optional(),
       height: z.number().int().positive().nullable().optional(),
     }),
-    response: z.object({ media: mediaShape }),
+    response: z.object({ media: mediaShape, mediaList: z.array(mediaShape) }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await requireUser(ctx, args.token);
@@ -2327,41 +2369,43 @@ export const Actions = {
         height: args.height ?? null,
         durationMs: null, /* images carry no duration; the column stays for old rows */
       };
+      /* Append after the images already there (up to 3, the
+         owner's 2026-11-26 cap) — a second attach no longer
+         replaces the first. Positions keep their order; a gap left
+         by a deleted image is fine, new images go after the max. */
       const existing = await db
         .select()
         .from(schema.replyMedia)
         .where(eq(schema.replyMedia.shortcutId, args.shortcutId))
-        .limit(1);
-      const old = existing[0] ?? null;
-      let saved: MediaRow[];
-      if (old) {
-        saved = await db
-          .update(schema.replyMedia)
-          .set({ ...values, updatedAt: new Date() })
-          .where(eq(schema.replyMedia.id, old.id))
-          .returning();
-      } else {
-        saved = await db.insert(schema.replyMedia).values(values).returning();
+        .orderBy(asc(schema.replyMedia.position));
+      if (existing.length >= 3) {
+        throw new Error("وصلت لحد 3 صور للرد ده — امسح واحدة الأول عشان تضيف غيرها");
       }
+      const position =
+        existing.reduce((m, r) => Math.max(m, r.position), 0) + 1;
+      const saved = await db
+        .insert(schema.replyMedia)
+        .values({ ...values, position })
+        .returning();
       const row = saved[0];
       if (!row) throw new Error("attachMedia: save returned no rows");
-      /* Replace order: the new row is committed first, so a failure
-         here can never leave the reply media-less; the old Blob
-         object is dropped only when nothing still references it. */
-      if (old && old.blobPathname !== args.blobPathname) {
-        await deleteBlobsIfUnreferenced(ctx, [old.blobPathname]);
-      }
       ctx.invalidateKeys("shortcuts");
-      return { media: toMediaShape(row) };
+      return {
+        media: toMediaShape(row),
+        mediaList: [...existing, row]
+          .sort((a, b) => a.position - b.position)
+          .map((r) => toMediaShape(r)),
+      };
     },
   }),
 
   removeMedia: defineAction({
     description:
-      "Removes the image attached to one of the signed-in user's own replies and deletes the Blob object when no other reply still references it.",
+      "Removes one image attached to one of the signed-in user's own replies (mediaId picks which one; without it the reply's first image is removed) and deletes the Blob object when no other reply still references it.",
     request: z.object({
       token: z.string(),
       shortcutId: z.number().int().positive(),
+      mediaId: z.number().int().positive().optional(),
     }),
     response: okResponse,
     handler: async (ctx, args): Promise<z.infer<typeof okResponse>> => {
@@ -2372,8 +2416,10 @@ export const Actions = {
         .select()
         .from(schema.replyMedia)
         .where(eq(schema.replyMedia.shortcutId, args.shortcutId))
-        .limit(1);
-      const old = existing[0] ?? null;
+        .orderBy(asc(schema.replyMedia.position));
+      const old = args.mediaId
+        ? existing.find((r) => r.id === args.mediaId) ?? null
+        : existing[0] ?? null;
       if (!old) throw new Error("الرد ده مفيهوش صورة");
       await db
         .delete(schema.replyMedia)
@@ -2528,6 +2574,7 @@ export const Actions = {
           id: m.id,
           shortcutId: m.shortcutId,
           userId: m.userId,
+          position: m.position,
           kind: m.kind,
           blobUrl: m.blobUrl,
           blobPathname: m.blobPathname,
@@ -2694,9 +2741,9 @@ export const Actions = {
           asc(schema.shortcuts.id),
         );
       return {
-        shortcuts: rows
-          .filter((r) => isVisibleShortcut(r.shortcut, trashed))
-          .map((r) => toShape(r.shortcut, r.media)),
+        shortcuts: groupShortcutMedia(rows)
+          .filter((g) => isVisibleShortcut(g.shortcut, trashed))
+          .map((g) => toShape(g.shortcut, g.media)),
       };
     },
   }),
@@ -3325,20 +3372,21 @@ export const Actions = {
         .returning();
       const row = result[0];
       if (!row) throw new Error("duplicateShortcut: insert returned no rows");
-      /* The copy shares the original's media: same Blob object
-         (same pathname + URL), new row. No re-upload — and the
-         refcount guard in the delete paths keeps the object alive
-         while either copy still points at it. */
+      /* The copy shares the original's media: same Blob objects
+         (same pathnames + URLs), new rows, same positions. No
+         re-upload — and the refcount guard in the delete paths
+         keeps the objects alive while either copy still points
+         at them. */
       const srcMedia = await db
         .select()
         .from(schema.replyMedia)
         .where(eq(schema.replyMedia.shortcutId, src.id))
-        .limit(1);
-      const media = srcMedia[0] ?? null;
-      if (media) {
+        .orderBy(asc(schema.replyMedia.position));
+      for (const media of srcMedia) {
         await db.insert(schema.replyMedia).values({
           shortcutId: row.id,
           userId: me.id,
+          position: media.position,
           kind: media.kind,
           blobUrl: media.blobUrl,
           blobPathname: media.blobPathname,
@@ -3350,7 +3398,7 @@ export const Actions = {
         });
       }
       ctx.invalidateKeys("shortcuts");
-      return { shortcut: toShape(row, media) };
+      return { shortcut: toShape(row, srcMedia) };
     },
   }),
 
@@ -4116,14 +4164,14 @@ export const Actions = {
          rides with the folder — restoring the folder revives it —
          so it is not listed separately. */
       return {
-        shortcuts: sRows
+        shortcuts: groupShortcutMedia(sRows)
           .filter(
-            (r) =>
-              r.shortcut.folderId === null ||
-              r.shortcut.folderId === undefined ||
-              !trashedFolders.has(r.shortcut.folderId),
+            (g) =>
+              g.shortcut.folderId === null ||
+              g.shortcut.folderId === undefined ||
+              !trashedFolders.has(g.shortcut.folderId),
           )
-          .map((r) => toShape(r.shortcut, r.media)),
+          .map((g) => toShape(g.shortcut, g.media)),
         folders: fRows.map(toFolderShape),
       };
     },

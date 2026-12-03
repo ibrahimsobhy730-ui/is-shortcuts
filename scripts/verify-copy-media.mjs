@@ -29,6 +29,8 @@ function check(name, ok, detail = "") {
 }
 
 const IMG = {
+  id: 11,
+  position: 1,
   kind: "image",
   blobUrl: "https://s.public.blob.vercel-storage.com/media/1/87/a.jpg",
   blobPathname: "media/1/87/a.jpg",
@@ -38,15 +40,30 @@ const IMG = {
   height: 900,
   durationMs: null,
 };
+const IMG2 = { ...IMG, id: 12, position: 2, blobUrl: "https://s.public.blob.vercel-storage.com/media/1/87/b.jpg", blobPathname: "media/1/87/b.jpg" };
+const IMG3 = { ...IMG, id: 13, position: 3, blobUrl: "https://s.public.blob.vercel-storage.com/media/1/87/c.jpg", blobPathname: "media/1/87/c.jpg" };
 
 try {
-  // ---- planCopy: the truth table (text only / text+image).
-  check("planCopy text-only", planCopy(null, "عنوان").mode === "text");
-  const pImg = planCopy(IMG, "عنوان");
+  // ---- planCopy: the truth table (text only / text+images).
+  check("planCopy text-only", planCopy(null).mode === "text");
+  check("planCopy empty list", planCopy([]).mode === "text");
+  const pImg = planCopy(IMG);
   check(
-    "planCopy image mode",
-    pImg.mode === "text-image" && pImg.imageUrl === IMG.blobUrl,
+    "planCopy one image mode",
+    pImg.mode === "text-images" && pImg.imageUrls.length === 1 && pImg.imageUrls[0] === IMG.blobUrl,
     pImg.mode,
+  );
+  /* A shuffled 3-image list comes back in position order — the
+     composite PNG stacks them the way the editor shows them. */
+  const p3 = planCopy([IMG3, IMG, IMG2]);
+  check(
+    "planCopy 3 images, position order",
+    p3.mode === "text-images" &&
+      p3.imageUrls.length === 3 &&
+      p3.imageUrls[0] === IMG.blobUrl &&
+      p3.imageUrls[1] === IMG2.blobUrl &&
+      p3.imageUrls[2] === IMG3.blobUrl,
+    JSON.stringify(p3),
   );
   check(
     "planCopy has no video mode",
@@ -71,6 +88,11 @@ try {
     toastImg.text === "اتنسخ النص بس — الصورة ما اتنسختش، نزّلها من التفاصيل" && toastImg.kind === "error",
     toastImg.text,
   );
+  check(
+    "imageFallbackToast plural",
+    imageFallbackToast(3).text === "اتنسخ النص بس — الصور ما اتنسختش، نزّلهم من التفاصيل" && imageFallbackToast(3).kind === "error",
+    imageFallbackToast(3).text,
+  );
 
   // ---- copyOutcome: the zero-error decision table (2026-11-26).
   // Every combination of step results, for both plans. The rule
@@ -78,8 +100,9 @@ try {
   // success; any failure shows a real error, never a fake
   // success; a failed text write records no use.
   const steps = (combinedOk, textOk) => ({ combinedOk, textOk });
-  const pText = planCopy(null, "تيست");
-  const pImg2 = planCopy(IMG, "تيست");
+  const pText = planCopy(null);
+  const pImg2 = planCopy(IMG);
+  const pImg3 = planCopy([IMG, IMG2, IMG3]);
   check("copySuccessToast", copySuccessToast("تيست").text === "اتنسخ «تيست» — الصقه في أي شات" && copySuccessToast("تيست").kind === "ok");
   check("COPY_FAILED_TEXT", COPY_FAILED_TEXT === "النسخ متعذر هنا");
   let o = copyOutcome(pText, steps(false, true), "تيست");
@@ -98,6 +121,15 @@ try {
   );
   o = copyOutcome(pImg2, steps(false, false), "تيست");
   check("outcome image + text both failed = failed, no use", o.button === "failed" && o.toast?.text === COPY_FAILED_TEXT && o.recordUse === false, JSON.stringify(o));
+  /* 3-image plan: the fallback toast names the images, plural. */
+  o = copyOutcome(pImg3, steps(false, true), "تيست");
+  check(
+    "outcome 3 images fallback toast is plural",
+    o.button === "copied" && o.toast?.kind === "error" && o.toast?.text === imageFallbackToast(3).text && o.recordUse === true,
+    JSON.stringify(o),
+  );
+  o = copyOutcome(pImg3, steps(true, false), "تيست");
+  check("outcome 3 images combined ok = full success", o.button === "copied" && o.toast?.kind === "ok" && o.recordUse === true, JSON.stringify(o));
 
   // ---- formatting.
   check("formatMediaSize bytes", formatMediaSize(500) === "1 كيلو", formatMediaSize(500));
