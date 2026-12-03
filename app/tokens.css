@@ -5466,6 +5466,64 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
   }
 }
 
+/* ---- Video facade: poster + play button only. The real <video>
+   (with src) is mounted on click, so the heavy mp4 files (13MB
+   explainer + 4.5MB extension) cost zero bytes on home load —
+   browsers fetch far more than preload="metadata" promises, and
+   the two videos made the home load feel heavy. The play circle
+   reuses the medallion treatment so the look stays one family;
+   transform / opacity only. ---- */
+.video-facade {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #000;
+  cursor: pointer;
+}
+.video-facade-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.video-facade-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.video-facade-badge {
+  position: absolute;
+  inset-inline-end: 10px;
+  bottom: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  font-family: ui-monospace, monospace;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .video-facade:hover .explainer-medallion {
+    transform: scale(1.07);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-facade .explainer-medallion,
+  .video-facade .explainer-medallion::before {
+    animation: none;
+  }
+}
+
 /* ---- 2) Selection states, sharpened. The active tree row
    keeps its selected ground and gains a crisp accent edge on
    its leading side, so «where am I» reads at a glance; rows

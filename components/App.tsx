@@ -1921,6 +1921,55 @@ function Brand({ compact = false }: { compact?: boolean }) {
   return <Logo size={compact ? 40 : 52} />;
 }
 
+/* ---------- Video facade ----------
+   Poster + play button only — no <video> (and no src) in the DOM
+   until the user presses play. Both home videos are heavy
+   (explainer 13MB, extension 4.5MB) and browsers fetch far more
+   than preload="metadata" promises, so they made the home load
+   feel heavy. The facade keeps the section's exact look (same
+   16:9 frame, poster, duration badge) and mounts the real video
+   with controls + autoplay on click. */
+function VideoFacade({ src, poster, label, duration }: {
+  src: string;
+  poster: string;
+  label: string;
+  duration: string;
+}) {
+  const [playing, setPlaying] = useState(false);
+  if (playing) {
+    return (
+      <video
+        controls
+        autoPlay
+        playsInline
+        preload="metadata"
+        poster={poster}
+        src={src}
+        className="aspect-video w-full rounded-[14px] border border-[var(--border)] bg-black"
+        aria-label={label}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setPlaying(true)}
+      className="video-facade"
+      aria-label={label}
+    >
+      <img src={poster} alt="" className="video-facade-img" draggable={false} />
+      <span className="video-facade-play" aria-hidden="true">
+        <span className="explainer-medallion">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style={{ display: "block" }}>
+            <path d="M8 5.5v13a1 1 0 0 0 1.53.85l10.2-6.5a1 1 0 0 0 0-1.7L9.53 4.65A1 1 0 0 0 8 5.5z" />
+          </svg>
+        </span>
+      </span>
+      <span className="video-facade-badge" dir="ltr" aria-hidden="true">{duration}</span>
+    </button>
+  );
+}
+
 /* Quiet subheading that opens a related group inside a page: a small
    bold label, an optional hint, and a hairline running to the edge —
    the one grouping device used on every inner page. */
@@ -9875,13 +9924,11 @@ function Workspace({
           </div>
           <div className="grid gap-5 px-5 pb-5 pt-4 sm:px-6 sm:pb-6 lg:grid-cols-[1.15fr_1fr]">
             <div className="min-w-0">
-              <video
-                controls
-                preload="metadata"
-                poster="/extension-guide-poster.jpg"
+              <VideoFacade
                 src="/extension-guide.mp4"
-                className="aspect-video w-full rounded-[14px] border border-[var(--border)] bg-black"
-                aria-label={lang === "en" ? "Extension install video — 70 seconds" : "فيديو تثبيت الإضافة — ٧٠ ثانية"}
+                poster="/extension-guide-poster.jpg"
+                label={lang === "en" ? "Extension install video — 70 seconds" : "فيديو تثبيت الإضافة — ٧٠ ثانية"}
+                duration="70s"
               />
               <p className="mt-2 text-center text-[12.5px] font-bold text-[var(--dim)]">
                 {lang === "en" ? "70 seconds — Arabic voiceover with captions" : "٧٠ ثانية — تعليق صوتي عربي مع ترجمة مكتوبة"}
@@ -9944,13 +9991,11 @@ function Workspace({
             </div>
           </div>
           <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
-            <video
-              controls
-              preload="metadata"
-              poster="/site-explainer-poster.jpg"
+            <VideoFacade
               src="/site-explainer.mp4"
-              className="aspect-video w-full rounded-[14px] border border-[var(--border)] bg-black"
-              aria-label={lang === "en" ? "Site explainer video — 3 minutes 14 seconds" : "فيديو شرح الموقع — ٣ دقايق و١٤ ثانية"}
+              poster="/site-explainer-poster.jpg"
+              label={lang === "en" ? "Site explainer video — 3 minutes 14 seconds" : "فيديو شرح الموقع — ٣ دقايق و١٤ ثانية"}
+              duration="3:14"
             />
             <p className="mt-2 text-center text-[12.5px] font-bold text-[var(--dim)]">
               {lang === "en" ? "3:14 — Arabic voiceover" : "٣:١٤ — تعليق صوتي عربي"}
