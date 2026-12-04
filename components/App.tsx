@@ -1961,28 +1961,30 @@ function Brand({ compact = false }: { compact?: boolean }) {
    feel heavy. The facade keeps the section's exact look (same
    16:9 frame, poster, duration badge) and mounts the real video
    with controls + autoplay on click. */
-function VideoFacade({ src, poster, label, duration }: {
+function VideoFacade({ src, poster, label, duration, gold }: {
   src: string;
   poster: string;
   label: string;
   duration: string;
+  /* GOLD THEATRE (2026-12-04): the extension facade gets the
+     gold stage + breathing gold play medallion; the explainer
+     facade keeps the plain medallion (gold undefined). The
+     0-bytes-until-play behaviour is identical either way. */
+  gold?: boolean;
 }) {
   const [playing, setPlaying] = useState(false);
-  if (playing) {
-    return (
-      <video
-        controls
-        autoPlay
-        playsInline
-        preload="metadata"
-        poster={poster}
-        src={src}
-        className="aspect-video w-full rounded-[14px] border border-[var(--border)] bg-black"
-        aria-label={label}
-      />
-    );
-  }
-  return (
+  const inner = playing ? (
+    <video
+      controls
+      autoPlay
+      playsInline
+      preload="metadata"
+      poster={poster}
+      src={src}
+      className={gold ? "aspect-video w-full bg-black" : "aspect-video w-full rounded-[14px] border border-[var(--border)] bg-black"}
+      aria-label={label}
+    />
+  ) : (
     <button
       type="button"
       onClick={() => setPlaying(true)}
@@ -1991,7 +1993,7 @@ function VideoFacade({ src, poster, label, duration }: {
     >
       <img src={poster} alt="" className="video-facade-img" draggable={false} />
       <span className="video-facade-play" aria-hidden="true">
-        <span className="explainer-medallion">
+        <span className={gold ? "gt-facade-medallion" : "explainer-medallion"}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style={{ display: "block" }}>
             <path d="M8 5.5v13a1 1 0 0 0 1.53.85l10.2-6.5a1 1 0 0 0 0-1.7L9.53 4.65A1 1 0 0 0 8 5.5z" />
           </svg>
@@ -1999,6 +2001,12 @@ function VideoFacade({ src, poster, label, duration }: {
       </span>
       <span className="video-facade-badge" dir="ltr" aria-hidden="true">{duration}</span>
     </button>
+  );
+  if (!gold) return inner;
+  return (
+    <div className="gt-stage gt-stage--home">
+      <div className="gt-player">{inner}</div>
+    </div>
   );
 }
 
@@ -9730,6 +9738,7 @@ function Workspace({
                 poster="/extension-guide-poster.jpg"
                 label={lang === "en" ? "Extension install video — 70 seconds" : "فيديو تثبيت الإضافة — ٧٠ ثانية"}
                 duration="70s"
+                gold
               />
               <p className="mt-2 text-center text-[12.5px] font-bold text-[var(--dim)]">
                 {lang === "en" ? "70 seconds — Arabic voiceover with captions" : "٧٠ ثانية — تعليق صوتي عربي مع ترجمة مكتوبة"}
@@ -9739,7 +9748,7 @@ function Workspace({
               <ol className="flex flex-col gap-2">
                 {STEPS.map((s, i) => (
                   <li key={s.id} className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[13px] font-extrabold text-[var(--accent-strong)]" aria-hidden="true">
+                    <span className="gt-medal-sm" aria-hidden="true">
                       {i + 1}
                     </span>
                     <span className="min-w-0 text-[14px] font-bold leading-snug">{lang === "en" ? s.titleEn : s.titleAr}</span>
@@ -9749,7 +9758,7 @@ function Workspace({
               <a
                 href="/is-shortcuts-extension.zip"
                 download
-                className="btn-lux mt-4 flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[15px] font-bold"
+                className="gt-dl mt-4 flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[15px] font-bold"
               >
                 <Icon d={I.download} size={18} aria-hidden="true" />
                 {lang === "en" ? "Download the extension now" : "حمّل الاكستنشن دلوقتي"}

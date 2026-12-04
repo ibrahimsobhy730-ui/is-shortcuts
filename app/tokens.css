@@ -5584,6 +5584,376 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
 }
 
 /* ============================================================
+   GOLD THEATRE — «المسرح الذهبي» (owner pick 2026-12-04
+   18:17 EET, refined v2 18:23, approved to apply «طبق»
+   18:42, accent rule reaffirmed 18:48: the colours change
+   when the user changes their colours).
+   The extension section's cinema look: a fine double gold
+   frame around the player, a live gold progress bar with
+   chapter ticks, chapter cards with gold numbers, a gold
+   download slab + pill, and gold medallion step numbers.
+   EVERY gold stop derives from --accent / --accent-strong
+   via color-mix — ZERO fixed gold hexes, same pattern as
+   the royal-lux tokens above: royal reads royal, violet
+   reads violet, amber reads gold. Text on the gradient
+   uses --accent-ink (the same ink the royal pill uses).
+   Animations are transform/opacity only; the stage is pure
+   CSS (no new images, fonts or JS on first load). The
+   home facade keeps its 0-bytes-until-play behaviour and
+   its ≤640px docked 40px play button (mobile fix
+   2026-12-03); only the medallion's fill changes there.
+   ============================================================ */
+:root, :root[data-theme="light"] {
+  --gt-1: color-mix(in srgb, var(--accent-strong) 45%, #ffffff);
+  --gt-2: color-mix(in srgb, var(--accent) 68%, #ffffff);
+  --gt-3: var(--accent);
+  --gt-4: color-mix(in srgb, var(--accent-strong) 80%, #000000);
+  --gt-5: color-mix(in srgb, var(--accent-strong) 58%, #000000);
+  --gt-ring: color-mix(in srgb, var(--accent-strong) 50%, #ffffff);
+  --gt-grad: linear-gradient(135deg, var(--gt-1) 0%, var(--gt-2) 24%, var(--gt-3) 48%, var(--gt-4) 74%, var(--gt-5) 100%);
+}
+:root[data-theme="dark"] {
+  --gt-1: color-mix(in srgb, var(--accent-strong) 40%, #ffffff);
+  --gt-2: color-mix(in srgb, var(--accent) 62%, #ffffff);
+  --gt-3: var(--accent);
+  --gt-4: color-mix(in srgb, var(--accent-strong) 68%, #000000);
+  --gt-5: color-mix(in srgb, var(--accent-strong) 50%, #000000);
+  --gt-ring: color-mix(in srgb, var(--accent-strong) 42%, #ffffff);
+  --gt-grad: linear-gradient(135deg, var(--gt-1) 0%, var(--gt-2) 24%, var(--gt-3) 48%, var(--gt-4) 74%, var(--gt-5) 100%);
+}
+/* Stage — the fine double gold frame + soft glow. The inner
+   player clips the video/facade to its own radius. */
+.gt-stage {
+  padding: 2px;
+  border-radius: 34px;
+  background: linear-gradient(135deg, var(--gt-1), var(--gt-3) 28%, var(--gt-5) 52%, var(--gt-3) 74%, var(--gt-1));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gt-ring) 55%, transparent),
+    0 0 70px -18px color-mix(in srgb, var(--accent) 40%, transparent),
+    0 34px 70px -32px rgb(0 0 0 / 0.9);
+}
+.gt-stage--home { border-radius: 24px; }
+.gt-player {
+  position: relative;
+  border-radius: 32px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gt-ring) 28%, transparent);
+}
+.gt-stage--home .gt-player { border-radius: 22px; }
+.gt-player > .video-facade { border: 0; border-radius: 0; }
+/* Gold play medallion (facade, home) — 72px breathing gold
+   circle; 40px docked on phones (same mobile fix as the
+   medallion it replaces). */
+.gt-facade-medallion {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--gt-grad);
+  color: var(--accent-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gt-ring) 80%, transparent),
+    0 0 0 8px color-mix(in srgb, var(--accent) 14%, transparent),
+    inset 0 2px 2px rgb(255 255 255 / 0.55),
+    inset 0 -3px 6px rgb(0 0 0 / 0.22),
+    0 16px 40px rgb(0 0 0 / 0.6);
+}
+.gt-facade-medallion::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--gt-ring) 70%, transparent);
+  animation: gt-pulse 3.2s ease-out infinite;
+}
+@keyframes gt-pulse {
+  0% { transform: scale(1); opacity: 0.8; }
+  70% { transform: scale(1.55); opacity: 0; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+.gt-facade-medallion svg { width: 28px; height: 28px; fill: currentColor; margin-inline-start: 4px; }
+@media (max-width: 640px) {
+  .video-facade .gt-facade-medallion { width: 40px; height: 40px; }
+  .video-facade .gt-facade-medallion svg { width: 18px; height: 18px; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .video-facade:hover .gt-facade-medallion { transform: scale(1.07); }
+}
+/* Live progress bar (showcase) — gold fill, chapter ticks,
+   glowing handle; click seeks. Fill grows from the inline
+   start (right in RTL, left in LTR). */
+.gt-progress {
+  position: relative;
+  height: 5px;
+  margin-top: 14px;
+  border-radius: 99px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-alt));
+}
+.gt-progress-fill {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 99px;
+  background: var(--gt-grad);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.gt-tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 11px;
+  margin-inline-start: -1px;
+  border-radius: 2px;
+  background: var(--text);
+  opacity: 0.65;
+}
+.gt-knob {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  margin-inline-start: -6.5px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: radial-gradient(circle at 35% 30%, var(--gt-1), var(--gt-3));
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35), 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.gt-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dim);
+}
+/* Eyebrow + section labels — gold text with fine rules. */
+.gt-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-strong);
+  text-align: center;
+}
+.gt-eyebrow::before, .gt-eyebrow::after { content: ""; width: 52px; height: 1px; flex: none; }
+.gt-eyebrow::before { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 65%, transparent)); }
+.gt-eyebrow::after { background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--accent) 65%, transparent)); }
+.gt-sec-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 46px 0 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+.gt-sec-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(270deg, color-mix(in srgb, var(--accent) 55%, transparent), transparent);
+}
+.gt-h2-wrap { display: flex; align-items: center; gap: 12px; }
+.gt-h2-rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(270deg, color-mix(in srgb, var(--accent) 55%, transparent), transparent);
+}
+/* Chapter cards — grid (2 cols on phones, 3 on desktop),
+   gold number medallions, gold active ring. */
+.gt-chapters {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+@media (min-width: 640px) { .gt-chapters { grid-template-columns: repeat(3, 1fr); } }
+.gt-chapter {
+  overflow: hidden;
+  border-radius: 20px;
+  text-align: start;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+  color: var(--text);
+}
+@media (hover: hover) {
+  .gt-chapter:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 14px 30px -14px rgb(0 0 0 / 0.75), 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
+.gt-chapter.active {
+  border-color: var(--gt-3);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 26px -6px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.gt-ch-thumb { position: relative; display: block; aspect-ratio: 16/9; overflow: hidden; background: var(--surface-alt); }
+.gt-ch-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.3s ease; }
+.gt-chapter:hover .gt-ch-thumb img { transform: scale(1.04); }
+.gt-ch-time {
+  position: absolute; bottom: 6px; inset-inline-end: 6px;
+  background: rgb(0 0 0 / 0.72); border: 1px solid rgb(255 255 255 / 0.22);
+  color: #fff; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; direction: ltr;
+}
+.gt-ch-body { display: flex; align-items: flex-start; gap: 10px; padding: 12px 13px; }
+.gt-ch-num {
+  flex: none; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--gt-grad); color: var(--accent-ink);
+  font-size: 13px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gt-ring) 75%, transparent),
+    inset 0 1px 1px rgb(255 255 255 / 0.6),
+    inset 0 -2px 3px rgb(0 0 0 / 0.28),
+    0 2px 7px rgb(0 0 0 / 0.45);
+}
+.gt-ch-title { min-width: 0; font-size: 13.5px; font-weight: 700; line-height: 1.55; text-wrap: balance; }
+/* Download slab — the one dark object (same dark base as the
+   old ink slab), with a gold glow from above and a gold rim. */
+.gt-slab {
+  margin-top: 46px;
+  border-radius: 28px;
+  padding: 32px 28px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  color: #EDF2FF;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background:
+    radial-gradient(620px 210px at 50% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, #14141c), color-mix(in srgb, var(--accent) 7%, #0a0a12) 62%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--gt-ring) 10%, transparent),
+    0 24px 60px -22px color-mix(in srgb, var(--accent) 35%, transparent),
+    0 30px 60px -30px rgb(0 0 0 / 0.85);
+}
+.gt-slab h2, .gt-slab p { color: #EDF2FF; }
+.gt-slab-pz {
+  width: 58px; height: 58px; margin: 0 auto 16px; border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--surface) 5%, transparent) 70%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--gt-2);
+}
+.gt-guide-link {
+  display: block;
+  margin-top: 14px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  color: color-mix(in srgb, var(--accent) 70%, #ffffff);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+/* Download pill — gold gradient + fine light ring + the v2
+   sheen sweep (inset-inline-start so it sweeps the right way
+   in RTL; a mirrored keyframe set covers LTR). */
+.gt-dl {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--gt-grad);
+  color: var(--accent-ink);
+  border: 1px solid var(--gt-ring);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gt-ring) 85%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.65),
+    inset 0 -2px 4px rgb(0 0 0 / 0.18),
+    0 16px 36px -10px color-mix(in srgb, var(--accent) 65%, transparent);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+@media (hover: hover) {
+  .gt-dl:hover { transform: translateY(-1px); filter: brightness(1.07); }
+}
+.gt-dl:active { transform: scale(0.98); }
+.gt-dl::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 90px;
+  background: linear-gradient(105deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  inset-inline-start: -90px;
+  animation: gt-sheen 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes gt-sheen {
+  0%, 55% { transform: translateX(0); }
+  85%, 100% { transform: translateX(-340px); }
+}
+[dir="ltr"] .gt-dl::after { animation-name: gt-sheen-ltr; }
+@keyframes gt-sheen-ltr {
+  0%, 55% { transform: translateX(0); }
+  85%, 100% { transform: translateX(340px); }
+}
+/* Step medallions — 48px in the guide accordion (the surface
+   ring cuts the connector line behind each medallion), 28px
+   in the home step list. */
+.gt-medal {
+  flex: none; width: 48px; height: 48px; border-radius: 50%;
+  background: var(--gt-grad); color: var(--accent-ink);
+  font-size: 20px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; z-index: 1;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gt-ring) 70%, transparent),
+    0 0 0 5px var(--surface),
+    0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent),
+    inset 0 2px 3px rgb(255 255 255 / 0.5),
+    inset 0 -2px 4px rgb(0 0 0 / 0.28),
+    0 8px 18px rgb(0 0 0 / 0.5);
+}
+.gt-medal-sm {
+  flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--gt-grad); color: var(--accent-ink);
+  font-size: 13px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gt-ring) 70%, transparent),
+    inset 0 1px 1px rgb(255 255 255 / 0.5),
+    inset 0 -1px 2px rgb(0 0 0 / 0.25),
+    0 2px 6px rgb(0 0 0 / 0.35);
+}
+/* Guide connector — one fine line through the medallion
+   centres (head padding 16px + half the 48px medallion =
+   40px from each end; medallion centre 28px from the
+   inline start). Hidden on phones, like the concept. */
+.gt-guide { position: relative; }
+.gt-guide::before {
+  content: "";
+  position: absolute;
+  top: 40px;
+  bottom: 40px;
+  inset-inline-start: 27.5px;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 60%, transparent) 14%, color-mix(in srgb, var(--accent) 45%, transparent) 86%, transparent);
+}
+@media (max-width: 640px) { .gt-guide::before { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .gt-facade-medallion::after { animation: none; }
+  .gt-dl::after { animation: none; }
+}
+
+/* ============================================================
    REFINE — keep the swapped blue design, develop it more
    (2026-12-01, owner's order after the «Midnight Library»
    rejection). No identity, palette or structure change, no new
