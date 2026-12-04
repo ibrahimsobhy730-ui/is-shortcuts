@@ -9744,7 +9744,7 @@ function Workspace({
           <div className="grid gap-5 px-5 pb-5 pt-4 sm:px-6 sm:pb-6 lg:grid-cols-[1.15fr_1fr]">
             <div className="min-w-0">
               <VideoFacade
-                src="/extension-guide.mp4"
+                src="/extension-guide-gold-theatre-2026-12-04.mp4"
                 poster="/extension-guide-poster.jpg"
                 label={lang === "en" ? "Extension install video — 70 seconds" : "فيديو تثبيت الإضافة — ٧٠ ثانية"}
                 duration="70s"
@@ -9812,7 +9812,7 @@ function Workspace({
           </div>
           <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
             <VideoFacade
-              src="/site-explainer.mp4"
+              src="/site-explainer-2026-12-04-v6-s3a.mp4"
               poster="/site-explainer-poster.jpg"
               label={lang === "en" ? "Site explainer video — 3 minutes 14 seconds" : "فيديو شرح الموقع — ٣ دقايق و١٤ ثانية"}
               duration="3:14"

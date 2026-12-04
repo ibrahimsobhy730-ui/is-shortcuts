@@ -105,7 +105,7 @@ export function ExtensionShowcase({ lang }: { lang: "ar" | "en" }) {
             controls
             preload="metadata"
             poster="/extension-guide-poster.jpg"
-            src="/extension-guide.mp4"
+            src="/extension-guide-gold-theatre-2026-12-04.mp4"
             onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 70)}
             className="aspect-video w-full bg-black"
