@@ -10,20 +10,27 @@ import "./tokens.css";
    الإعداد السابق (4 أوزان 400/500/600/700،
    عربي+لاتيني، self-hosted من البناء نفسه، display: swap).
    أميري باقٍ للآية فقط («نِعْمَةً مِّنْ عِندِنَا…») كما هي الآن
-   بالظبط، بقرار المالك — لا يظهر في أي سطح تاني. */
+   بالظبط، بقرار المالك — لا يظهر في أي سطح تاني.
+   (perf pass 2026-12-04): preload: false هنا — ملفات اللاتيني
+   الأربعة كانت بتتحمّل مسبقًا (~59KB) مع إن العربي هو اللي
+   فوق الطيّة؛ العربي بيتحمّل مسبقًا بروابط يدوية أدناه،
+   واللاتيني بييجي عند الحاجة من الـ CSS نفسه (unicode-range). */
 const plexSansArabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
   variable: "--font-plex",
+  preload: false,
 });
 
-/* أميري للآية فقط — نفس الإعداد اللي كانت به (400/700،
-   عربي+لاتيني، preload: false)؛ ملفّا وزن 400 محمّلان
-   مسبقًا أدناه لأن الآية فوق الطيّة في الرئيسية. */
+/* أميري للآية فقط — نفس الإعداد اللي كانت به (700 فقط،
+   عربي+لاتيني، preload: false)؛ ملفّا وزن 700 محمّلان
+   مسبقًا أدناه لأن الآية فوق الطيّة في الرئيسية. وزن 400
+   اتشال (perf pass 2026-12-04): كل آية في الموقع بتترسم
+   بوزن 700، فملفّا 400 كانوا 128KB ميتين على أول تحميل. */
 const amiri = Amiri({
   subsets: ["arabic", "latin"],
-  weight: ["400", "700"],
+  weight: ["700"],
   display: "swap",
   variable: "--font-amiri",
   preload: false,
@@ -92,8 +99,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning className={`${plexSansArabic.variable} ${amiri.variable}`}>
       <head>
-        {/* Preload the verse's two 400-weight Amiri files only
-            (arabic 400 + latin 400): the verse sits above the
+        {/* Preload the verse's two 700-weight Amiri files only
+            (arabic 700 + latin 700): the verse sits above the
             fold on Home, so its font loads with first paint.
             The hrefs are the build-emitted filenames
             (.next/static/media/) — if Amiri is ever re-fetched
@@ -102,14 +109,48 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             @font-face rules still load the real files. */}
         <link
           rel="preload"
-          href="/_next/static/media/05d29f0ed5b0e698-s.6d7a8113.woff2"
+          href="/_next/static/media/291696193ea1e96b-s.6ef5e8dc.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
         />
         <link
           rel="preload"
-          href="/_next/static/media/648474ecaeaf4c9a-s.caba5483.woff2"
+          href="/_next/static/media/1062333f2bd32cfe-s.7f0fdb38.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        {/* Preload the UI font's four arabic files only (400/500/
+            600/700): the whole interface is Arabic above the fold.
+            The latin files stay in the CSS and load on demand
+            (unicode-range) when latin text renders. Same rule as
+            Amiri above: re-read the filenames from the build if
+            the font is ever re-fetched. */}
+        <link
+          rel="preload"
+          href="/_next/static/media/c9a0d344f313d307-s.2e3b0be0.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/_next/static/media/280fac012b00b901-s.9709d1fd.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/_next/static/media/ceec3e50f42c26e3-s.d48d1167.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/_next/static/media/5ad8fdb5805e9b4a-s.a7af9cce.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"

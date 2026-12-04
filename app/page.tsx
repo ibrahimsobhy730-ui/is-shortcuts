@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../components/query-client";
+import { SearchProvider } from "../components/search-context";
 import { App } from "../components/App";
 
 /* The app shell is server-rendered now (the login page paints for
@@ -23,9 +24,11 @@ export default function Home() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="hatch-space-root" data-hatch-space-root>
-        <App />
-      </div>
+      <SearchProvider>
+        <div className="hatch-space-root" data-hatch-space-root>
+          <App />
+        </div>
+      </SearchProvider>
     </QueryClientProvider>
   );
 }

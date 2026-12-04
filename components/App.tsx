@@ -1,4 +1,4 @@
-import { createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "./safe-area";
@@ -17,6 +17,7 @@ import {
   type ImportPlan,
 } from "./share-shortcuts";
 import { PreviewPage } from "./Preview";
+import { useSearchActive, useSearchActions, useSearchDeferred, useSearchQuery, useSearchUI } from "./search-context";
 /* Extension (carried forward from the live tree — the Nov 26 tree
    predates it entirely): STEPS feeds the home extension section's
    6-step list. The full showcase page loads in its own chunk below. */
@@ -3891,69 +3892,13 @@ function Workspace({
   const chevDir = lang === "ar" ? I.chevronLeft : I.chevronRight;
   const [section, setSection] = useState<Section>("home");
   const [previewItem, setPreviewItem] = useState<Shortcut | null>(null);
-  const [search, setSearch] = useState("");
-  /* خفيف (2026-11-26): الكتابة تبقى فورية في الخانة، لكن
-     حسابات البحث الثقيلة (الترتيب والتطابق والمعاينة) تجري على
-     القيمة المؤجلة — React 19 يحدّث القائمة في الخلفية بدل ما
-     كل حرف يعيد حساب 88 ردًا ويعيد رسم مساحة العمل كلها. */
-  const deferredSearch = useDeferredValue(search);
-  /* Recent searches — this device only (localStorage, 6 max).
-     Recorded when a search leads somewhere: a copy from the
-     panel, a suggestion pick, or Enter on a query. */
-  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem("is-recent-searches");
-      const arr = raw ? (JSON.parse(raw) as unknown) : [];
-      return Array.isArray(arr)
-        ? arr.filter((x): x is string => typeof x === "string").slice(0, 6)
-        : [];
-    } catch {
-      return [];
-    }
-  });
-  const saveRecent = (list: string[]) => {
-    try {
-      localStorage.setItem("is-recent-searches", JSON.stringify(list));
-    } catch {
-      /* ignore */
-    }
-  };
-  const recordRecent = useCallback((q: string) => {
-    const t = q.trim();
-    if (!t) return;
-    setRecentSearches((prev) => {
-      const next = [t, ...prev.filter((x) => x !== t)].slice(0, 6);
-      saveRecent(next);
-      return next;
-    });
-  }, []);
-  const removeRecent = useCallback((q: string) => {
-    setRecentSearches((prev) => {
-      const next = prev.filter((x) => x !== q);
-      saveRecent(next);
-      return next;
-    });
-  }, []);
-  const clearRecent = useCallback(() => {
-    saveRecent([]);
-    setRecentSearches([]);
-  }, []);
-  /* The search panel's focus + keyboard-selection state: arrows
-     and Enter live on the search box itself (never a global
-     hotkey — there is no global hotkey system anywhere). */
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [activeSugg, setActiveSugg] = useState<number | null>(null);
-  /* Chip tap → search box answers: one ring pulse on the box so
-     the tap visibly lands before the preview grows. */
-  const [chipPulse, setChipPulse] = useState(false);
-  const chipPulseTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(chipPulseTimer.current), []);
-  const pickTrigger = (trigger: string) => {
-    setSearch(trigger);
-    setChipPulse(true);
-    window.clearTimeout(chipPulseTimer.current);
-    chipPulseTimer.current = window.setTimeout(() => setChipPulse(false), 700);
-  };
+  /* Search state lives in SearchProvider (perf pass 2026-12-04 —
+     see components/search-context.tsx). App subscribes only to
+     the cheap signals: searchActive flips on empty↔non-empty, and
+     the deferred query drives the list filter + highlights. */
+  const { active: searchActive } = useSearchActive();
+  const { deferredSearch } = useSearchDeferred();
+  const searchActions = useSearchActions();
   const [category, setCategory] = useState("الكل");
   /* The chosen view persists on this device, like the density and
      the folder sort already do — the site reopens on the view the
@@ -3975,9 +3920,6 @@ function Workspace({
       /* storage unavailable — the choice just won't persist */
     }
   }, [view]);
-  const searchRef = useRef<HTMLInputElement>(null);
-  /* The search box + its preview panel, for tap-outside dismissal. */
-  const searchWrapRef = useRef<HTMLDivElement>(null);
   /* Smart folders: the id of the smart folder whose live rules the
      list is currently showing (null = no smart view). The rules
      themselves live server-side; the list evaluates them against
@@ -4318,7 +4260,7 @@ function Workspace({
        whole extra full-tree commit on every keystroke. A functional
        update returning the same value bails out without a render. */
     setVisibleCount((n) => (n === 30 ? n : 30));
-  }, [search, category, view]);
+  }, [deferredSearch, category, view]);
 
   /* Scroll awareness: once the page moves, the header earns a soft
      shadow so it lifts off the content passing under it, and deep
@@ -4538,6 +4480,11 @@ function Workspace({
   const shortcutsQuery = useQuery({
     queryKey: ["shortcuts", token],
     queryFn: () => api.listShortcuts({ token }),
+    /* Perf pass (2026-12-04): the library is the user's own data
+       and every mutation invalidates it, so a 5-minute stale
+       window stops re-fetching it on every remount — the list
+       stays exactly as fresh as the mutations leave it. */
+    staleTime: 300_000,
   });
   const shortcuts = useMemo(
     () => shortcutsQuery.data?.shortcuts ?? [],
@@ -4618,7 +4565,7 @@ function Workspace({
     await queryClient.refetchQueries({ queryKey: ["folders", token] });
     setSmartId(null);
     setView("default");
-    setSearch("");
+    searchActions.setSearch("");
     setSection("home");
     if (n.kind === "reply") {
       const data = queryClient.getQueryData<
@@ -4632,7 +4579,7 @@ function Workspace({
         /* The copy isn't in the list (renamed, moved, or the
            refetch raced) — fall back to searching its title. */
         setCategory("الكل");
-        setSearch(n.title);
+        searchActions.setSearch(n.title);
       }
     } else {
       goCategory(n.title);
@@ -4688,43 +4635,7 @@ function Workspace({
      opens while the box is focused, showing recent searches (or a
      designed empty state with sample triggers). */
   const searchQ = deferredSearch.trim();
-  const searchTrigMatches = useMemo(() => {
-    const q = normalizeSearchText(searchQ);
-    if (!q) return [];
-    return shortcuts
-      .filter((s) => s.trigger)
-      .map((s) => ({ s, score: triggerMatchScoreNorm(searchNorm(s).trig, q) }))
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score || b.s.usageCount - a.s.usageCount)
-      .map((x) => x.s);
-  }, [shortcuts, searchQ]);
-  const searchTrigBest = searchTrigMatches[0] ?? null;
-  const searchTrigKind = searchTrigBest
-    ? triggerMatchScoreNorm(searchNorm(searchTrigBest).trig, normalizeSearchText(searchQ))
-    : 0;
-  const searchPreviewOpen = searchQ !== "" || searchFocused;
 
-  /* Tap-outside dismisses the search preview: a press anywhere
-     outside the search box (and its preview) clears the query, so
-     the panel closes at once — the X is never required. A trigger
-     row's press is the one exception: it FEEDS the box (its click
-     sets the search right after), so dismissing on its pointerdown
-     would flicker the panel shut and open again. */
-  useEffect(() => {
-    if (!searchPreviewOpen) return;
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest("[data-trig-chip]")) return;
-      if (searchWrapRef.current && !searchWrapRef.current.contains(t)) {
-        setSearch("");
-        setActiveSugg(null);
-        searchRef.current?.blur();
-      }
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchPreviewOpen]);
 
   /* قياس إبهامَي شريط الفلاتر المنزلقَين (انظر تعريف الحالتين فوق)
      #12 — the effect still runs when shortcuts.length changes
@@ -5010,6 +4921,9 @@ function Workspace({
   const smartQuery = useQuery({
     queryKey: ["smartFolders", token],
     queryFn: () => api.listSmartFolders({ token }),
+    /* Perf pass (2026-12-04): 5-minute stale window, same reason
+       as the library queries — mutations invalidate. */
+    staleTime: 300_000,
   });
   const smartFolders = useMemo(
     () => smartQuery.data?.smartFolders ?? [],
@@ -5382,7 +5296,7 @@ function Workspace({
     setSmartId(null);
     setView("default");
     setCategory("الكل");
-    setSearch("");
+    searchActions.setSearch("");
     setSection("home");
     window.scrollTo({ top: 0 });
   };
@@ -5393,7 +5307,7 @@ function Workspace({
     setSmartId(sf.id);
     setView("default");
     setCategory("الكل");
-    setSearch("");
+    searchActions.setSearch("");
     setSection("home");
     window.scrollTo({ top: 0 });
   };
@@ -5411,7 +5325,7 @@ function Workspace({
     setSmartId(null);
     setView("shortcuts");
     setCategory("الكل");
-    setSearch("");
+    searchActions.setSearch("");
     setSection("home");
     window.scrollTo({ top: 0 });
   };
@@ -5433,6 +5347,9 @@ function Workspace({
   const foldersQuery = useQuery({
     queryKey: ["folders", token],
     queryFn: () => api.listFolders({ token }),
+    /* Perf pass (2026-12-04): 5-minute stale window, same reason
+       as the library queries — mutations invalidate. */
+    staleTime: 300_000,
   });
   const folders = useMemo(
     () => foldersQuery.data?.folders ?? [],
@@ -6081,7 +5998,7 @@ function Workspace({
      it was. Favorites / most-used / recent are views inside
      Home now, not separate destinations. */
   const buildTree = (): TNode[] => [
-    pageNode("p:home", "الرئيسية", I.home, "الرئيسية — كل ردودك مرتبة في مجلداتها، والمفضلة والمستخدمة مؤخراً والأكثر استخداماً من أزرار العرض فوق القائمة", section === "home" && view === "default" && category === "الكل" && !search.trim() && smartId === null, shortcuts.length, goHome, 0),
+    pageNode("p:home", "الرئيسية", I.home, "الرئيسية — كل ردودك مرتبة في مجلداتها، والمفضلة والمستخدمة مؤخراً والأكثر استخداماً من أزرار العرض فوق القائمة", section === "home" && view === "default" && category === "الكل" && !searchActive && smartId === null, shortcuts.length, goHome, 0),
     pageNode("p:shortcuts", "الاختصارات", I.shortcut, "الاختصارات — كل كلمات الاختصار بتاعتك في مكان واحد، مرتبة بالمجلد، مع الردود اللي لسه ملهاش اختصار", section === "home" && view === "shortcuts", shortcuts.filter((s) => s.trigger).length, goShortcuts, 0),
     {
       key: "g:library",
@@ -6280,99 +6197,7 @@ function Workspace({
 
   /* Breadcrumbs — where the user is inside the tree, with every
      parent one tap away. */
-  type Crumb = { label: string; run?: () => void };
-  const crumbs: Crumb[] = (() => {
-    if (section === "account") return [{ label: "الحساب" }, { label: "حسابي" }];
-    if (section === "extension") return [{ label: "الأدوات" }, { label: "تحميل الاكستنشن" }];
-    if (search.trim())
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: lang === "en" ? `Search: ${search.trim()}` : `بحث: ${search.trim()}` },
-      ];
-    if (view === "favorites")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "المفضلة" },
-      ];
-    if (view === "recent")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "الأحدث" },
-      ];
-    if (view === "used")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "استُخدمت مؤخراً" },
-      ];
-    if (view === "most")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "الأكثر استخداماً" },
-      ];
-    if (view === "least")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "الأقل استخداماً" },
-      ];
-    if (view === "unused")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "لم تُستخدم" },
-      ];
-    if (view === "trash")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "سلة المهملات" },
-      ];
-    if (view === "shortcuts")
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: "الاختصارات" },
-      ];
-    if (activeSmart)
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        { label: activeSmart.name },
-      ];
-    if (category !== "الكل") {
-      /* The full folder path — every ancestor is a real stop the
-         user can jump back to in one tap, however deep the folder
-         sits (الرئيسية / خدمة العملاء / الاشتراكات / مشاكل الدفع). */
-      const chain: Array<{ label: string; run?: () => void }> = [];
-      const cur = folders.find((f) => f.name === category) ?? null;
-      if (cur) {
-        const ancestors: FolderRowT[] = [];
-        const guard = new Set<number>();
-        let p = cur.parentId !== null ? folderById.get(cur.parentId) : undefined;
-        while (p && !guard.has(p.id)) {
-          guard.add(p.id);
-          ancestors.unshift(p);
-          p = p.parentId !== null ? folderById.get(p.parentId) : undefined;
-        }
-        for (const a of ancestors)
-          chain.push({ label: a.name, run: () => goCategory(a.name) });
-        chain.push({ label: cur.name });
-      } else {
-        chain.push({ label: category });
-      }
-      return [
-        { label: "المكتبة", run: goHome },
-        { label: "الرئيسية", run: goHome },
-        ...chain,
-      ];
-    }
-    return [{ label: "المكتبة" }, { label: "الرئيسية" }];
-  })();
+
 
   /* ----- rendering ----- */
   const renderNode = (node: TNode, searching: boolean, onNavigate?: () => void): ReactNode => {
@@ -7107,7 +6932,7 @@ function Workspace({
     () => displayList.slice(0, visibleCount),
     [displayList, visibleCount],
   );
-  const groupedView = category === "الكل" && searchQ === "" && view === "default" && smartId === null;
+  const groupedView = category === "الكل" && !searchActive && view === "default" && smartId === null;
   const groups = useMemo(() => {
     if (!groupedView) return [];
     const map = new Map<string, Shortcut[]>();
@@ -7603,7 +7428,7 @@ function Workspace({
   const folderReplyCount = activeFolder
     ? (folderShortcuts.get(activeFolder.id) ?? []).length
     : 0;
-  const inFolderView = !!activeFolder && view === "default" && !search.trim();
+  const inFolderView = !!activeFolder && view === "default" && !searchActive;
   /* Polish (2026-12-01): the folder count line — only mention the
      "including everything inside" total when subfolders actually
      add items, otherwise the count repeats itself («16 رد …
@@ -7860,117 +7685,6 @@ function Workspace({
   useBodyScrollLock(ctxMenu !== null);
   useBodyScrollLock(detailFresh !== null && !isDesktop);
 
-  /* ---------- search suggestions (grouped) ----------
-     Trigger matches already have the preview + the extras group,
-     so they stay out of the reply list. A reply matches when ANY
-     word of the query appears in it (not only the full phrase —
-     two words still find their replies); folders match on any
-     word of their name. Ranked by the same engine, then usage. */
-  const suggExtras = searchTrigMatches.slice(1, 3);
-  const suggReplies = useMemo(() => {
-    const q = normalizeSearchText(searchQ);
-    if (!q) return [];
-    const trigIds = new Set(searchTrigMatches.map((s) => s.id));
-    const words = q.split(" ").filter((w) => w.length >= 2);
-    return shortcuts
-      .filter((s) => !trigIds.has(s.id))
-      .map((s) => {
-        const n = searchNorm(s);
-        const hay = `${n.title} ${n.tags} ${n.folder} ${n.body}`;
-        return { s, score: searchScore(s, searchQ), anyWord: words.some((w) => hay.includes(w)) };
-      })
-      .filter((x) => x.score > 0 || x.anyWord)
-      .sort((a, b) => b.score - a.score || b.s.usageCount - a.s.usageCount)
-      .slice(0, 5)
-      .map((x) => x.s);
-  }, [shortcuts, searchQ, searchTrigMatches]);
-  const suggFolders = useMemo(() => {
-    const q = normalizeSearchText(searchQ);
-    if (!q) return [];
-    const terms = [q, ...q.split(" ").filter((w) => w.length >= 2)];
-    return folders
-      .filter((f) => {
-        const n = normalizeSearchText(f.name);
-        return terms.some((t) => n.includes(t));
-      })
-      .map((f) => ({ id: f.id, name: f.name, count: descendantCount(f.id) }))
-      .slice(0, 4);
-  }, [folders, searchQ]);
-  /* Flat keyboard order, exactly the panel's render order:
-     near triggers → replies → folders. */
-  type NavItem = { kind: "trigger" | "reply" | "folder"; id: number };
-  const navItems: NavItem[] = useMemo(
-    () => [
-      ...suggExtras.map((s) => ({ kind: "trigger" as const, id: s.id })),
-      ...suggReplies.map((s) => ({ kind: "reply" as const, id: s.id })),
-      ...suggFolders.map((f) => ({ kind: "folder" as const, id: f.id })),
-    ],
-    [suggExtras, suggReplies, suggFolders],
-  );
-  /* Keyboard copies bypass the panel's own copy button (which
-     flips to «اتنسخ» itself), so they confirm with a toast
-     instead — a copy with no feedback is a silent copy. */
-  const copyFromSearch = useCallback(
-    (s: Shortcut) => {
-      recordRecent(search);
-      void handleCopy(s).then((res) => {
-        if (res === "copied") showToast(t("اتنسخ"));
-      });
-    },
-    [search, recordRecent, handleCopy, showToast, t],
-  );
-  const onOpenReply = useCallback(
-    (s: Shortcut) => {
-      recordRecent(search);
-      setDetailItem(s);
-      setSearch("");
-      setActiveSugg(null);
-      /* The details panel takes over now — blur the box so the
-         (now empty) search doesn't leave its recents panel
-         floating behind it. */
-      searchRef.current?.blur();
-    },
-    [search, recordRecent],
-  );
-  const onOpenFolder = useCallback(
-    (f: { id: number; name: string }) => {
-      recordRecent(search);
-      goCategory(f.name);
-      setSearch("");
-      setActiveSugg(null);
-      searchRef.current?.blur();
-    },
-    [search, recordRecent],
-  );
-  const activateNavItem = useCallback(
-    (item: NavItem) => {
-      if (item.kind === "trigger") {
-        const s = shortcuts.find((x) => x.id === item.id);
-        if (s) copyFromSearch(s);
-      } else if (item.kind === "reply") {
-        const s = shortcuts.find((x) => x.id === item.id);
-        if (s) onOpenReply(s);
-      } else {
-        const f = folders.find((x) => x.id === item.id);
-        if (f) onOpenFolder(f);
-      }
-      setActiveSugg(null);
-    },
-    [shortcuts, folders, copyFromSearch, onOpenReply, onOpenFolder],
-  );
-  const onPickRecent = useCallback((q: string) => {
-    setSearch(q);
-    setActiveSugg(null);
-    searchRef.current?.focus();
-  }, []);
-  const sampleTriggers = useMemo(
-    () =>
-      sortTriggersRecency(shortcuts.filter((s) => s.trigger))
-        .slice(0, 3)
-        .map((s) => s.trigger as string),
-    [shortcuts],
-  );
-
   /* ---------- the search box, now living in the home card ----------
      One render helper (NOT a component — a component defined here
      would remount on every keystroke and drop focus), used by the
@@ -7984,123 +7698,6 @@ function Workspace({
      lives on this box only: arrows move through the suggestions,
      Enter picks (or copies the best trigger), Escape clears —
      never a global hotkey. */
-  const searchBox = (large: boolean, stayPut = false) => (
-    <div
-      ref={searchWrapRef}
-      className={`relative w-full min-w-0 ${chipPulse ? "trig-search-pulsed" : ""}`}
-      data-tip={searchPreviewOpen ? undefined : t("اكتب اختصار أو أي كلمة من الرد")}
-    >
-      <span
-        className={`pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 ${
-          searchTrigBest ? "text-[var(--accent)]" : "text-[var(--faint)]"
-        }`}
-      >
-        <Icon d={I.search} size={large ? 21 : 18} />
-      </span>
-      <input
-        ref={searchRef}
-        aria-label={t("دوّر في الردود")}
-        aria-expanded={searchPreviewOpen}
-        aria-activedescendant={activeSugg !== null ? `sugg-opt-${activeSugg}` : undefined}
-        aria-controls="search-panel"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setActiveSugg(null);
-          if (!stayPut && section !== "home") setSection("home");
-        }}
-        onFocus={() => {
-          setSearchFocused(true);
-          if (!stayPut && section !== "home") setSection("home");
-        }}
-        onBlur={() => setSearchFocused(false)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setActiveSugg((i) => {
-              if (navItems.length === 0) return null;
-              return i === null ? 0 : Math.min(navItems.length - 1, i + 1);
-            });
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setActiveSugg((i) => {
-              if (navItems.length === 0) return null;
-              return i === null ? navItems.length - 1 : Math.max(0, i - 1);
-            });
-          } else if (e.key === "Enter") {
-            if (activeSugg !== null && navItems[activeSugg]) {
-              e.preventDefault();
-              activateNavItem(navItems[activeSugg]);
-            } else if (searchTrigBest) {
-              e.preventDefault();
-              copyFromSearch(searchTrigBest);
-            } else if (search.trim()) {
-              recordRecent(search.trim());
-            }
-          } else if (e.key === "Escape") {
-            setSearch("");
-            setActiveSugg(null);
-            searchRef.current?.blur();
-          }
-        }}
-        placeholder={t("اكتب اختصار أو كلمة من الرد…")}
-        className={`${large ? "h-14 text-[17px]" : "h-11 text-[15px]"} w-full rounded-full border bg-[var(--surface)] pe-11 ps-12 outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:shadow-[0_10px_28px_-8px_rgba(22,104,196,0.35)] ${
-          searchTrigBest
-            ? "border-[var(--accent)] shadow-[0_10px_32px_-8px_rgba(22,104,196,0.55)]"
-            : "border-[var(--border)] shadow-[0_6px_20px_-8px_rgba(13,42,82,0.18)]"
-        }`}
-      />
-      {search && (
-        <button
-          type="button"
-          aria-label={t("مسح البحث")}
-          data-tip={t("مسح البحث")}
-          data-tip-pos="below"
-          onClick={() => setSearch("")}
-          className="lux-btn absolute end-2.5 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[var(--faint)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
-        >
-          <Icon d={I.x} size={16} />
-        </button>
-      )}
-      {/* The search box IS the preview box: while the query
-          matches a trigger (or anything at all), the field grows
-          downward into the full reply preview + suggestions —
-          and shrinks back when cleared. */}
-      {/* Decisions (2026-12-01): the panel is capped with internal
-          scroll — it never runs below the fold at 900px height,
-          and every match stays reachable (no hard reply cap). */}
-      <div id="search-panel" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[min(65vh,600px)] overflow-y-auto overscroll-contain">
-        <SearchTriggerPreview
-          open={searchPreviewOpen}
-          query={search}
-          best={searchTrigBest}
-          extras={suggExtras}
-          kindScore={searchTrigKind}
-          shortcuts={shortcuts}
-          replyMatches={suggReplies}
-          folderMatches={suggFolders}
-          recent={recentSearches}
-          sampleTriggers={sampleTriggers}
-          activeIdx={activeSugg}
-          onActiveIdx={setActiveSugg}
-          onOpenReply={onOpenReply}
-          onOpenFolder={onOpenFolder}
-          onPickRecent={onPickRecent}
-          onRemoveRecent={removeRecent}
-          onClearRecent={clearRecent}
-          loading={search !== deferredSearch}
-          onCopy={(s) => {
-            recordRecent(search);
-            return handleCopy(s);
-          }}
-          onSaveTrigger={async (s, trigger) => {
-            await updateTriggerMut.mutateAsync({ s, trigger });
-          }}
-          onDismiss={() => setSearch("")}
-        />
-      </div>
-    </div>
-  );
 
   return (
     <>
@@ -8161,7 +7758,21 @@ function Workspace({
               ever mounted — no duplicate panel id or shared ref. */}
           {section !== "home" && (
             <div className="min-w-0 flex-1" data-header-search>
-              {searchBox(false, true)}
+              <SearchBox
+                large={false}
+                stayPut
+                shortcuts={shortcuts}
+                folders={folders}
+                descendantCount={descendantCount}
+                section={section}
+                setSection={setSection}
+                t={t}
+                handleCopy={handleCopy}
+                showToast={showToast}
+                setDetailItem={setDetailItem}
+                goCategory={goCategory}
+                updateTrigger={updateTriggerMut.mutateAsync}
+              />
             </div>
           )}
           {/* The verse, in the search bar's old place: the identity
@@ -8581,42 +8192,19 @@ function Workspace({
       <main className="min-w-0 flex-1 px-4 pb-24 sm:px-6 lg:px-8">
         {/* Breadcrumbs — the user's exact place in the tree; every
             parent is one tap away. */}
-        <nav aria-label={t("مسار التنقل")} className="pt-5 lg:pt-6">
-          <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px]">
-            {crumbs.map((c, i) => {
-              const last = i === crumbs.length - 1;
-              return (
-                <li key={`${c.label}-${i}`} className="flex items-center gap-1.5">
-                  {i > 0 && (
-                    <span aria-hidden="true" className="text-[var(--faint)]">
-                      <Icon d={chevDir} size={16} />
-                    </span>
-                  )}
-                  {last || !c.run ? (
-                    <span
-                      aria-current={last ? "page" : undefined}
-                      className={last ? "font-bold text-[var(--text)]" : "text-[var(--dim)]"}
-                    >
-                      {t(c.label)}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={lang === "en" ? `Go to ${t(c.label)}` : `الانتقال إلى ${c.label}`}
-                      data-tip={lang === "en" ? `Go to ${t(c.label)}` : `الانتقال إلى ${c.label}`}
-                      data-tip-pos="below"
-                      data-tip-align="start"
-                      onClick={c.run}
-                      className="lux-btn font-medium text-[var(--dim)] hover:text-[var(--text)]"
-                    >
-                      {t(c.label)}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
+        <CrumbsBar
+          section={section}
+          view={view}
+          lang={lang}
+          category={category}
+          activeSmart={activeSmart}
+          folders={folders}
+          folderById={folderById}
+          goHome={goHome}
+          goCategory={goCategory}
+          t={t}
+          chevDir={chevDir}
+        />
 
         {/* Section nav — mobile / tablet quick rail; the full tree
             (groups + folders + search) lives in the drawer. */}
@@ -8659,7 +8247,21 @@ function Workspace({
             is always shown — the hide option was removed 2026-12-02
             (owner: the extension must always be visible). */}
         <section className="verse-hero animate-rise relative z-[31] mt-6 flex flex-col items-center text-center lg:mt-7">
-          {searchBox(true)}
+          <SearchBox
+                large={false}
+                stayPut
+                shortcuts={shortcuts}
+                folders={folders}
+                descendantCount={descendantCount}
+                section={section}
+                setSection={setSection}
+                t={t}
+                handleCopy={handleCopy}
+                showToast={showToast}
+                setDetailItem={setDetailItem}
+                goCategory={goCategory}
+                updateTrigger={updateTriggerMut.mutateAsync}
+              />
           <p className="hero-counter mt-3">
             {libraryError ? (
               <>
@@ -9197,7 +8799,7 @@ function Workspace({
             itself (name, description, real counts) with its own
             actions; the search scope sits in one quiet row above
             the list while a search runs. */}
-        {activeFolder && view === "default" && !search.trim() && (
+        {activeFolder && view === "default" && !searchActive && (
           <section key={activeFolder.id} aria-label={lang === "en" ? `Folder ${activeFolder.name}` : `مجلد ${activeFolder.name}`} className="animate-rise elev-card relative z-20 mt-5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
             <div className="flex flex-wrap items-start gap-3">
               <span style={folderColorStyle(activeFolder)} className={`folder-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius)] ${folderColorClass(activeFolder)}`}>
@@ -9333,7 +8935,7 @@ function Workspace({
             top, then its replies in the list below. No separate
             window, no extra step. Each card says what's inside it
             and opens that folder in one tap. */}
-        {activeFolder && view === "default" && !search.trim() && subfolders.length > 0 && (
+        {activeFolder && view === "default" && !searchActive && subfolders.length > 0 && (
           <section key={`subs-${activeFolder.id}`} aria-label={lang === "en" ? `Subfolders inside ${activeFolder.name}` : `مجلدات فرعية داخل ${activeFolder.name}`} className="mt-6">
             <GroupHead label={t("المجلدات الفرعية")} hint={lang === "en" ? `${subfolders.length} folders` : `${subfolders.length} مجلد`} />
             <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -9547,11 +9149,10 @@ function Workspace({
         {/* List */}
         <section className="mt-4">
           {view === "shortcuts" ? (
-            <ShortcutsView
+            <ShortcutsViewConnected
               token={token}
               shortcuts={shortcuts}
               folders={folders}
-              query={search}
               onCopy={(s) => handleCopy(s)}
               onSaveTrigger={async (s, trigger) => {
                 await updateTriggerMut.mutateAsync({ s, trigger });
@@ -9559,7 +9160,6 @@ function Workspace({
               onCreateShortcut={async (v) => {
                 await importCreateMut.mutateAsync(v);
               }}
-              onPickTrigger={(trigger) => pickTrigger(trigger)}
               onAddReply={() => setEditor({ open: true, item: null })}
             />
           ) : view === "trash" ? (
@@ -9629,7 +9229,7 @@ function Workspace({
             </div>
           ) : displayList.length === 0 ? (
             <div className="pattern-star rounded-[var(--radius)] border border-dashed border-[var(--border)] bg-[var(--surface)] px-4 py-10 text-center">
-              {activeFolder && view === "default" && !search.trim() ? (
+              {activeFolder && view === "default" && !searchActive ? (
                 <>
                   <div className="mb-3 flex justify-center text-[var(--faint)]">
                     <FolderGlyph folder={activeFolder} size={40} avoidIcon={parentIconOf(activeFolder)} />
@@ -9772,38 +9372,7 @@ function Workspace({
                   </p>
                 </>
               ) : (
-                <>
-                  <p className="font-semibold">{t("مفيش نتيجة مطابقة لبحثك")}</p>
-                  <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
-                    {search.trim()
-                      ? category !== "الكل"
-                        ? lang === "en" ? "Try searching from «All» to cover the whole library, or change the search word." : `جرّب تبحث من «الكل» عشان تشوف المكتبة كلها، أو غيّر كلمة البحث.`
-                        : lang === "en" ? "Try a shorter word or part of a sentence from the reply — the search understands Arabic letter variations." : "جرّب كلمة أقصر أو جزء من جملة من الرد — البحث بيفهم اختلافات الحروف العربية."
-                      : t("مفيش ردود في العرض ده لسه.")}
-                  </p>
-                  {search.trim() && (
-                    <div className="mt-4 flex flex-wrap justify-center gap-2">
-                      <button
-                        type="button"
-                        aria-label={t("مسح البحث")}
-                        onClick={() => setSearch("")}
-                        className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-bold shadow-[var(--shadow-card)] hover:border-[var(--border-strong)]"
-                      >
-                        <Icon d={I.x} size={16} />
-                        {t("مسح البحث")}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={lang === "en" ? `Create a reply named "${search.trim()}"` : `إنشاء رد باسم «${search.trim()}»`}
-                        onClick={() => setEditor({ open: true, item: null, presetTitle: search.trim() })}
-                        className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
-                      >
-                        <Icon d={I.plus} size={16} />
-                        {lang === "en" ? "Create it as a new reply" : "اعمله رد جديد بالاسم ده"}
-                      </button>
-                    </div>
-                  )}
-                </>
+                <EmptySearchState lang={lang} category={category} setEditor={setEditor} t={t} />
               )}
             </div>
           ) : (
@@ -9813,7 +9382,7 @@ function Workspace({
                   One tap goes to the Shortcuts view; ✕ dismisses
                   it for good (localStorage). */}
               {view === "default" &&
-                !search.trim() &&
+                !searchActive &&
                 shortcuts.length > 0 &&
                 quickCopyShortcuts.length === 0 &&
                 !shortcutHintDismissed && (
@@ -9851,7 +9420,7 @@ function Workspace({
                   the strip can never push the page wider than the
                   viewport at 390px. Desktop is untouched. */}
               {view === "default" &&
-                !search.trim() &&
+                !searchActive &&
                 quickCopyShortcuts.length > 0 && (
                   <div
                     data-testid="doall-quick-copy"
@@ -9892,20 +9461,14 @@ function Workspace({
                     </div>
                   </div>
                 )}
-              <p className="mb-3 text-sm text-[var(--dim)]">
-                {search.trim()
-                  ? lang === "en"
-                    ? `Results for "${search.trim()}": ${displayList.length} replies — best matches first`
-                    : `نتائج «${search.trim()}»: ${displayList.length} رد — الأقرب للمطابقة بيظهر الأول`
-                  : lang === "en"
-                  ? `Showing ${Math.min(visibleCount, displayList.length)} of ${displayList.length} replies${groupedView && groups.length > 0 ? ` · arranged in ${groups.length} folders` : ""}`
-                  : `بيعرض ${Math.min(visibleCount, displayList.length)} من ${displayList.length} رد${groupedView && groups.length > 0 ? ` · مرتبة في ${groups.length} مجلد` : ""}`}
-                {groupedView && groups.length > 1 && (
-                  <span className="mt-0.5 block text-xs text-[var(--faint)]">
-                    {t("اسحب المجلد عشان ترتّبه أو تدخّله جوه مجلد تاني")}
-                  </span>
-                )}
-              </p>
+              <ListCountLine
+                total={displayList.length}
+                visibleCount={visibleCount}
+                groupedView={groupedView}
+                groupCount={groups.length}
+                lang={lang}
+                t={t}
+              />
               {groupedView ? (
                 <div className="flex flex-col gap-10">
                   {groups.map((g, gi) => {
@@ -15138,6 +14701,584 @@ function TriggerRow({
         </button>
       </span>
     </li>
+  );
+}
+
+/* ---------- search box (perf pass 2026-12-04) ----------
+   A real module-level component now (it used to be a plain
+   render helper inside App, so every keystroke
+   re-rendered the whole 16k-line App). Its state lives in
+   SearchProvider (components/search-context.tsx): typing only
+   re-renders this subtree + the small query consumers. App
+   itself subscribes only to `searchActive` (boolean) and the
+   deferred query (list filter + card highlights). The box IS
+   the preview: typing grows it into the full reply preview +
+   grouped suggestions. Keyboard lives on this box only. */
+function SearchBox({
+  large,
+  stayPut = false,
+  shortcuts,
+  folders,
+  descendantCount,
+  section,
+  setSection,
+  t,
+  handleCopy,
+  showToast,
+  setDetailItem,
+  goCategory,
+  updateTrigger,
+}: {
+  large: boolean;
+  stayPut?: boolean;
+  shortcuts: Shortcut[];
+  folders: FolderRowT[];
+  descendantCount: (fid: number) => number;
+  section: Section;
+  setSection: React.Dispatch<React.SetStateAction<Section>>;
+  t: (ar: string) => string;
+  handleCopy: (s: Shortcut) => Promise<CopyResult>;
+  showToast: (msg: string, kind?: ToastKind) => void;
+  setDetailItem: React.Dispatch<React.SetStateAction<Shortcut | null>>;
+  goCategory: (c: string) => void;
+  updateTrigger: (args: { s: Shortcut; trigger: string }) => Promise<unknown>;
+}) {
+  const { search } = useSearchQuery();
+  const { deferredSearch } = useSearchDeferred();
+  const { searchFocused, activeSugg, recentSearches, chipPulse } = useSearchUI();
+  const { setSearch, setSearchFocused, setActiveSugg, recordRecent, removeRecent, clearRecent } = useSearchActions();
+  const searchRef = useRef<HTMLInputElement>(null);
+  /* The search box + its preview panel, for tap-outside dismissal. */
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const searchQ = deferredSearch.trim();
+  const searchTrigMatches = useMemo(() => {
+    const q = normalizeSearchText(searchQ);
+    if (!q) return [];
+    return shortcuts
+      .filter((s) => s.trigger)
+      .map((s) => ({ s, score: triggerMatchScoreNorm(searchNorm(s).trig, q) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || b.s.usageCount - a.s.usageCount)
+      .map((x) => x.s);
+  }, [shortcuts, searchQ]);
+  const searchTrigBest = searchTrigMatches[0] ?? null;
+  const searchTrigKind = searchTrigBest
+    ? triggerMatchScoreNorm(searchNorm(searchTrigBest).trig, normalizeSearchText(searchQ))
+    : 0;
+  const searchPreviewOpen = searchQ !== "" || searchFocused;
+
+  /* Tap-outside dismisses the search preview: a press anywhere
+     outside the search box (and its preview) clears the query, so
+     the panel closes at once — the X is never required. A trigger
+     row's press is the one exception: it FEEDS the box (its click
+     sets the search right after), so dismissing on its pointerdown
+     would flicker the panel shut and open again. */
+  useEffect(() => {
+    if (!searchPreviewOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-trig-chip]")) return;
+      if (searchWrapRef.current && !searchWrapRef.current.contains(t)) {
+        setSearch("");
+        setActiveSugg(null);
+        searchRef.current?.blur();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchPreviewOpen]);
+  /* ---------- search suggestions (grouped) ----------
+     Trigger matches already have the preview + the extras group,
+     so they stay out of the reply list. A reply matches when ANY
+     word of the query appears in it (not only the full phrase —
+     two words still find their replies); folders match on any
+     word of their name. Ranked by the same engine, then usage. */
+  const suggExtras = searchTrigMatches.slice(1, 3);
+  const suggReplies = useMemo(() => {
+    const q = normalizeSearchText(searchQ);
+    if (!q) return [];
+    const trigIds = new Set(searchTrigMatches.map((s) => s.id));
+    const words = q.split(" ").filter((w) => w.length >= 2);
+    return shortcuts
+      .filter((s) => !trigIds.has(s.id))
+      .map((s) => {
+        const n = searchNorm(s);
+        const hay = `${n.title} ${n.tags} ${n.folder} ${n.body}`;
+        return { s, score: searchScore(s, searchQ), anyWord: words.some((w) => hay.includes(w)) };
+      })
+      .filter((x) => x.score > 0 || x.anyWord)
+      .sort((a, b) => b.score - a.score || b.s.usageCount - a.s.usageCount)
+      .slice(0, 5)
+      .map((x) => x.s);
+  }, [shortcuts, searchQ, searchTrigMatches]);
+  const suggFolders = useMemo(() => {
+    const q = normalizeSearchText(searchQ);
+    if (!q) return [];
+    const terms = [q, ...q.split(" ").filter((w) => w.length >= 2)];
+    return folders
+      .filter((f) => {
+        const n = normalizeSearchText(f.name);
+        return terms.some((t) => n.includes(t));
+      })
+      .map((f) => ({ id: f.id, name: f.name, count: descendantCount(f.id) }))
+      .slice(0, 4);
+  }, [folders, searchQ]);
+  /* Flat keyboard order, exactly the panel's render order:
+     near triggers → replies → folders. */
+  type NavItem = { kind: "trigger" | "reply" | "folder"; id: number };
+  const navItems: NavItem[] = useMemo(
+    () => [
+      ...suggExtras.map((s) => ({ kind: "trigger" as const, id: s.id })),
+      ...suggReplies.map((s) => ({ kind: "reply" as const, id: s.id })),
+      ...suggFolders.map((f) => ({ kind: "folder" as const, id: f.id })),
+    ],
+    [suggExtras, suggReplies, suggFolders],
+  );
+  /* Keyboard copies bypass the panel's own copy button (which
+     flips to «اتنسخ» itself), so they confirm with a toast
+     instead — a copy with no feedback is a silent copy. */
+  const copyFromSearch = useCallback(
+    (s: Shortcut) => {
+      recordRecent(search);
+      void handleCopy(s).then((res) => {
+        if (res === "copied") showToast(t("اتنسخ"));
+      });
+    },
+    [search, recordRecent, handleCopy, showToast, t],
+  );
+  const onOpenReply = useCallback(
+    (s: Shortcut) => {
+      recordRecent(search);
+      setDetailItem(s);
+      setSearch("");
+      setActiveSugg(null);
+      /* The details panel takes over now — blur the box so the
+         (now empty) search doesn't leave its recents panel
+         floating behind it. */
+      searchRef.current?.blur();
+    },
+    [search, recordRecent],
+  );
+  const onOpenFolder = useCallback(
+    (f: { id: number; name: string }) => {
+      recordRecent(search);
+      goCategory(f.name);
+      setSearch("");
+      setActiveSugg(null);
+      searchRef.current?.blur();
+    },
+    [search, recordRecent],
+  );
+  const activateNavItem = useCallback(
+    (item: NavItem) => {
+      if (item.kind === "trigger") {
+        const s = shortcuts.find((x) => x.id === item.id);
+        if (s) copyFromSearch(s);
+      } else if (item.kind === "reply") {
+        const s = shortcuts.find((x) => x.id === item.id);
+        if (s) onOpenReply(s);
+      } else {
+        const f = folders.find((x) => x.id === item.id);
+        if (f) onOpenFolder(f);
+      }
+      setActiveSugg(null);
+    },
+    [shortcuts, folders, copyFromSearch, onOpenReply, onOpenFolder],
+  );
+  const onPickRecent = useCallback((q: string) => {
+    setSearch(q);
+    setActiveSugg(null);
+    searchRef.current?.focus();
+  }, []);
+  const sampleTriggers = useMemo(
+    () =>
+      sortTriggersRecency(shortcuts.filter((s) => s.trigger))
+        .slice(0, 3)
+        .map((s) => s.trigger as string),
+    [shortcuts],
+  );
+
+
+  return (
+    <div
+      ref={searchWrapRef}
+      className={`relative w-full min-w-0 ${chipPulse ? "trig-search-pulsed" : ""}`}
+      data-tip={searchPreviewOpen ? undefined : t("اكتب اختصار أو أي كلمة من الرد")}
+    >
+      <span
+        className={`pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 ${
+          searchTrigBest ? "text-[var(--accent)]" : "text-[var(--faint)]"
+        }`}
+      >
+        <Icon d={I.search} size={large ? 21 : 18} />
+      </span>
+      <input
+        ref={searchRef}
+        aria-label={t("دوّر في الردود")}
+        aria-expanded={searchPreviewOpen}
+        aria-activedescendant={activeSugg !== null ? `sugg-opt-${activeSugg}` : undefined}
+        aria-controls="search-panel"
+        value={search}
+        onChange={(e) => {
+          setSearch(e.target.value);
+          setActiveSugg(null);
+          if (!stayPut && section !== "home") setSection("home");
+        }}
+        onFocus={() => {
+          setSearchFocused(true);
+          if (!stayPut && section !== "home") setSection("home");
+        }}
+        onBlur={() => setSearchFocused(false)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setActiveSugg((i) => {
+              if (navItems.length === 0) return null;
+              return i === null ? 0 : Math.min(navItems.length - 1, i + 1);
+            });
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActiveSugg((i) => {
+              if (navItems.length === 0) return null;
+              return i === null ? navItems.length - 1 : Math.max(0, i - 1);
+            });
+          } else if (e.key === "Enter") {
+            if (activeSugg !== null && navItems[activeSugg]) {
+              e.preventDefault();
+              activateNavItem(navItems[activeSugg]);
+            } else if (searchTrigBest) {
+              e.preventDefault();
+              copyFromSearch(searchTrigBest);
+            } else if (search.trim()) {
+              recordRecent(search.trim());
+            }
+          } else if (e.key === "Escape") {
+            setSearch("");
+            setActiveSugg(null);
+            searchRef.current?.blur();
+          }
+        }}
+        placeholder={t("اكتب اختصار أو كلمة من الرد…")}
+        className={`${large ? "h-14 text-[17px]" : "h-11 text-[15px]"} w-full rounded-full border bg-[var(--surface)] pe-11 ps-12 outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:shadow-[0_10px_28px_-8px_rgba(22,104,196,0.35)] ${
+          searchTrigBest
+            ? "border-[var(--accent)] shadow-[0_10px_32px_-8px_rgba(22,104,196,0.55)]"
+            : "border-[var(--border)] shadow-[0_6px_20px_-8px_rgba(13,42,82,0.18)]"
+        }`}
+      />
+      {search && (
+        <button
+          type="button"
+          aria-label={t("مسح البحث")}
+          data-tip={t("مسح البحث")}
+          data-tip-pos="below"
+          onClick={() => setSearch("")}
+          className="lux-btn absolute end-2.5 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[var(--faint)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+        >
+          <Icon d={I.x} size={16} />
+        </button>
+      )}
+      {/* The search box IS the preview box: while the query
+          matches a trigger (or anything at all), the field grows
+          downward into the full reply preview + suggestions —
+          and shrinks back when cleared. */}
+      {/* Decisions (2026-12-01): the panel is capped with internal
+          scroll — it never runs below the fold at 900px height,
+          and every match stays reachable (no hard reply cap). */}
+      <div id="search-panel" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[min(65vh,600px)] overflow-y-auto overscroll-contain">
+        <SearchTriggerPreview
+          open={searchPreviewOpen}
+          query={search}
+          best={searchTrigBest}
+          extras={suggExtras}
+          kindScore={searchTrigKind}
+          shortcuts={shortcuts}
+          replyMatches={suggReplies}
+          folderMatches={suggFolders}
+          recent={recentSearches}
+          sampleTriggers={sampleTriggers}
+          activeIdx={activeSugg}
+          onActiveIdx={setActiveSugg}
+          onOpenReply={onOpenReply}
+          onOpenFolder={onOpenFolder}
+          onPickRecent={onPickRecent}
+          onRemoveRecent={removeRecent}
+          onClearRecent={clearRecent}
+          loading={search !== deferredSearch}
+          onCopy={(s) => {
+            recordRecent(search);
+            return handleCopy(s);
+          }}
+          onSaveTrigger={async (s, trigger) => {
+            await updateTrigger({ s, trigger });
+          }}
+          onDismiss={() => setSearch("")}
+        />
+      </div>
+    </div>
+  );
+
+}
+
+/* ---------- breadcrumbs (perf pass 2026-12-04) ----------
+   Own component so the query string it shows comes from the
+   search context instead of App state — App no longer re-renders
+   per keystroke just to update the «بحث: …» crumb. */
+function CrumbsBar({
+  section,
+  view,
+  lang,
+  category,
+  activeSmart,
+  folders,
+  folderById,
+  goHome,
+  goCategory,
+  t,
+  chevDir,
+}: {
+  section: Section;
+  view: ViewMode;
+  lang: Lang;
+  category: string;
+  activeSmart: SmartFolderT | null;
+  folders: FolderRowT[];
+  folderById: Map<number, FolderRowT>;
+  goHome: () => void;
+  goCategory: (c: string) => void;
+  t: (ar: string) => string;
+  chevDir: LucideIcon;
+}) {
+  const { search } = useSearchQuery();
+  type Crumb = { label: string; run?: () => void };
+  const crumbs: Crumb[] = (() => {
+    if (section === "account") return [{ label: "الحساب" }, { label: "حسابي" }];
+    if (section === "extension") return [{ label: "الأدوات" }, { label: "تحميل الاكستنشن" }];
+    if (search.trim())
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: lang === "en" ? `Search: ${search.trim()}` : `بحث: ${search.trim()}` },
+      ];
+    if (view === "favorites")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "المفضلة" },
+      ];
+    if (view === "recent")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "الأحدث" },
+      ];
+    if (view === "used")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "استُخدمت مؤخراً" },
+      ];
+    if (view === "most")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "الأكثر استخداماً" },
+      ];
+    if (view === "least")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "الأقل استخداماً" },
+      ];
+    if (view === "unused")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "لم تُستخدم" },
+      ];
+    if (view === "trash")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "سلة المهملات" },
+      ];
+    if (view === "shortcuts")
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: "الاختصارات" },
+      ];
+    if (activeSmart)
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        { label: activeSmart.name },
+      ];
+    if (category !== "الكل") {
+      /* The full folder path — every ancestor is a real stop the
+         user can jump back to in one tap, however deep the folder
+         sits (الرئيسية / خدمة العملاء / الاشتراكات / مشاكل الدفع). */
+      const chain: Array<{ label: string; run?: () => void }> = [];
+      const cur = folders.find((f) => f.name === category) ?? null;
+      if (cur) {
+        const ancestors: FolderRowT[] = [];
+        const guard = new Set<number>();
+        let p = cur.parentId !== null ? folderById.get(cur.parentId) : undefined;
+        while (p && !guard.has(p.id)) {
+          guard.add(p.id);
+          ancestors.unshift(p);
+          p = p.parentId !== null ? folderById.get(p.parentId) : undefined;
+        }
+        for (const a of ancestors)
+          chain.push({ label: a.name, run: () => goCategory(a.name) });
+        chain.push({ label: cur.name });
+      } else {
+        chain.push({ label: category });
+      }
+      return [
+        { label: "المكتبة", run: goHome },
+        { label: "الرئيسية", run: goHome },
+        ...chain,
+      ];
+    }
+    return [{ label: "المكتبة" }, { label: "الرئيسية" }];
+  })();
+  return (
+    <nav aria-label={t("مسار التنقل")} className="pt-5 lg:pt-6">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px]">
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <li key={`${c.label}-${i}`} className="flex items-center gap-1.5">
+              {i > 0 && (
+                <span aria-hidden="true" className="text-[var(--faint)]">
+                  <Icon d={chevDir} size={16} />
+                </span>
+              )}
+              {last || !c.run ? (
+                <span
+                  aria-current={last ? "page" : undefined}
+                  className={last ? "font-bold text-[var(--text)]" : "text-[var(--dim)]"}
+                >
+                  {t(c.label)}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={lang === "en" ? `Go to ${t(c.label)}` : `الانتقال إلى ${c.label}`}
+                  data-tip={lang === "en" ? `Go to ${t(c.label)}` : `الانتقال إلى ${c.label}`}
+                  data-tip-pos="below"
+                  data-tip-align="start"
+                  onClick={c.run}
+                  className="lux-btn font-medium text-[var(--dim)] hover:text-[var(--text)]"
+                >
+                  {t(c.label)}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/* ---------- no-results empty state (perf pass 2026-12-04) ----------
+   Own component so the query text it shows comes from the search
+   context instead of App state. */
+function EmptySearchState({
+  lang,
+  category,
+  setEditor,
+  t,
+}: {
+  lang: Lang;
+  category: string;
+  setEditor: (v: { open: boolean; item: Shortcut | null; presetTitle: string }) => void;
+  t: (ar: string) => string;
+}) {
+  const { search } = useSearchQuery();
+  const { setSearch } = useSearchActions();
+  return (
+    <>
+      <p className="font-semibold">{t("مفيش نتيجة مطابقة لبحثك")}</p>
+      <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
+        {search.trim()
+          ? category !== "الكل"
+            ? lang === "en" ? "Try searching from «All» to cover the whole library, or change the search word." : `جرّب تبحث من «الكل» عشان تشوف المكتبة كلها، أو غيّر كلمة البحث.`
+            : lang === "en" ? "Try a shorter word or part of a sentence from the reply — the search understands Arabic letter variations." : "جرّب كلمة أقصر أو جزء من جملة من الرد — البحث بيفهم اختلافات الحروف العربية."
+          : t("مفيش ردود في العرض ده لسه.")}
+      </p>
+      {search.trim() && (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            aria-label={t("مسح البحث")}
+            onClick={() => setSearch("")}
+            className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-bold shadow-[var(--shadow-card)] hover:border-[var(--border-strong)]"
+          >
+            <Icon d={I.x} size={16} />
+            {t("مسح البحث")}
+          </button>
+          <button
+            type="button"
+            aria-label={lang === "en" ? `Create a reply named "${search.trim()}"` : `إنشاء رد باسم «${search.trim()}»`}
+            onClick={() => setEditor({ open: true, item: null, presetTitle: search.trim() })}
+            className="lux-btn flex items-center gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)]"
+          >
+            <Icon d={I.plus} size={16} />
+            {lang === "en" ? "Create it as a new reply" : "اعمله رد جديد بالاسم ده"}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ---------- shortcuts view, query-fed (perf pass 2026-12-04) ----------
+   The Shortcuts view filters by the search query; it reads the
+   query from the search context so App itself stays out of the
+   per-keystroke path. */
+function ShortcutsViewConnected(props: Omit<React.ComponentProps<typeof ShortcutsView>, "query" | "onPickTrigger">) {
+  const { search } = useSearchQuery();
+  const { pickTrigger } = useSearchActions();
+  return <ShortcutsView {...props} query={search} onPickTrigger={pickTrigger} />;
+}
+
+/* ---------- list count line (perf pass 2026-12-04) ----------
+   Own component so the query text it shows («نتائج …») comes from
+   the search context instead of App state. */
+function ListCountLine({
+  total,
+  visibleCount,
+  groupedView,
+  groupCount,
+  lang,
+  t,
+}: {
+  total: number;
+  visibleCount: number;
+  groupedView: boolean;
+  groupCount: number;
+  lang: Lang;
+  t: (ar: string) => string;
+}) {
+  const { search } = useSearchQuery();
+  return (
+    <p className="mb-3 text-sm text-[var(--dim)]">
+      {search.trim()
+        ? lang === "en"
+          ? `Results for "${search.trim()}": ${total} replies — best matches first`
+          : `نتائج «${search.trim()}»: ${total} رد — الأقرب للمطابقة بيظهر الأول`
+        : lang === "en"
+        ? `Showing ${Math.min(visibleCount, total)} of ${total} replies${groupedView && groupCount > 0 ? ` · arranged in ${groupCount} folders` : ""}`
+        : `بيعرض ${Math.min(visibleCount, total)} من ${total} رد${groupedView && groupCount > 0 ? ` · مرتبة في ${groupCount} مجلد` : ""}`}
+      {groupedView && groupCount > 1 && (
+        <span className="mt-0.5 block text-xs text-[var(--faint)]">
+          {t("اسحب المجلد عشان ترتّبه أو تدخّله جوه مجلد تاني")}
+        </span>
+      )}
+    </p>
   );
 }
 
