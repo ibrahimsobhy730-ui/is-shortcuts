@@ -321,6 +321,17 @@ const SAVED_ID_KEY = "is-saved-login-id";
    a triggers list is looked up by id. */
 const EMPTY_TRIGGERS: string[] = [];
 
+/* Two-step confirms (delete / clear / sign-out-everywhere) stay armed
+   for this long before auto-reverting to the safe first state. Was
+   3s (4s for sign-out-everywhere) — too short to use deliberately:
+   a live test failed twice because the button reverted while the
+   user was still deciding, and the second tap only re-armed it.
+   10s is ample for a slow, deliberate confirm and still reverts a
+   stale armed state on its own. The trash view's own forever
+   buttons intentionally have no timer (they stay armed until
+   tapped again) — unchanged. */
+const CONFIRM_ARMED_MS = 10_000;
+
 /* ---------- icons (Lucide) ---------- */
 export const I = {
   copy: Copy,
@@ -3841,11 +3852,21 @@ function AuthPage({
           </p>
         )}
 
+        {/* DEADSHEEN (2026-12-04): data-tip lived on this button, so
+            the tooltip owned ::after and the .btn-lux sheen never
+            rendered (measured: ::after content none at rest, tip
+            text on hover). The tip now lives on this wrapper (same
+            box, same position) and the sweep lives on ::before via
+            `sheen-before` — same pattern as the sidebar twin. */}
+        <span
+          className="block w-full"
+          data-tip={mode === "login" ? (lang === "en" ? "Sign in to your account" : "تسجيل الدخول إلى حسابك") : lang === "en" ? "Create your account and enter right away" : "إنشاء حسابك والدخول فوراً"}
+        >
         <button
           type="submit"
-          aria-label={mode === "login" ? (lang === "en" ? "Sign in" : "دخول") : lang === "en" ? "Create account" : "إنشاء الحساب"} data-tip={mode === "login" ? (lang === "en" ? "Sign in to your account" : "تسجيل الدخول إلى حسابك") : lang === "en" ? "Create your account and enter right away" : "إنشاء حسابك والدخول فوراً"}
+          aria-label={mode === "login" ? (lang === "en" ? "Sign in" : "دخول") : lang === "en" ? "Create account" : "إنشاء الحساب"}
           disabled={authMut.isPending}
-          className="btn-lux auth-submit disabled:opacity-60"
+          className="btn-lux sheen-before auth-submit disabled:opacity-60"
         >
           {authMut.isPending ? (
             <span className="auth-btn-loading">
@@ -3860,6 +3881,7 @@ function AuthPage({
             "إنشاء الحساب والدخول"
           )}
         </button>
+        </span>
       </form>
       )}
         </>
@@ -11439,7 +11461,7 @@ function CopyHistoryView({
               setConfirmingClear(false);
             } else {
               setConfirmingClear(true);
-              window.setTimeout(() => setConfirmingClear(false), 3000);
+              window.setTimeout(() => setConfirmingClear(false), CONFIRM_ARMED_MS);
             }
           }}
           className={`lux-btn rounded-full px-3 py-1.5 text-[13px] font-bold disabled:opacity-50 ${
@@ -12106,7 +12128,7 @@ function FolderSettingsModal({
                 if (confirmingDelete) onDelete();
                 else {
                   setConfirmingDelete(true);
-                  window.setTimeout(() => setConfirmingDelete(false), 3000);
+                  window.setTimeout(() => setConfirmingDelete(false), CONFIRM_ARMED_MS);
                 }
               }}
               className={`lux-btn flex w-full items-center justify-center gap-2 rounded-[var(--radius)] px-4 py-2.5 text-sm font-bold ${
@@ -12593,7 +12615,7 @@ function AccountSection({
                 logoutAllMut.mutate();
               } else {
                 setConfirmAllOut(true);
-                window.setTimeout(() => setConfirmAllOut(false), 4000);
+                window.setTimeout(() => setConfirmAllOut(false), CONFIRM_ARMED_MS);
               }
             }}
             className={`lux-btn flex w-full items-center justify-center gap-2 rounded-[var(--radius)] border py-3 font-semibold disabled:opacity-60 ${
@@ -13359,11 +13381,21 @@ export const ShortcutCard = memo(function ShortcutCard({
      fill-in sheet instead, the button shows the neutral
      «كمّل البيانات…» for 2.0s. In the compact row it becomes the
      floating pill below. */
+  /* DEADSHEEN (2026-12-04): data-tip lived on this button, so the
+     tooltip owned ::after and the copy-cta done-sheen (neb-cta-sheen
+     on ::after) could never render — [data-tip]::after content:none
+     beats .copy-cta::after at rest, tip text on hover. The tip now
+     lives on this wrapper (same box); ::after is free again. No
+     `sheen-before`: this button has no hover sweep by design — its
+     sheen is the one-shot done animation on ::after. */
   const copyBtn = (
+    <span
+      className="block w-full"
+      data-tip={copied ? t("اتنسخ — الصقه في أي شات") : fillNote ? t(COPY_FILL_NOTE) : t(copyLabels.idle)}
+    >
     <button
       type="button"
       aria-label={copied ? `${t(copyLabels.done)} — ${item.title}` : fillNote ? `${t(COPY_FILL_NOTE)} — ${item.title}` : `${t(copyLabels.idle)} — ${item.title}`}
-      data-tip={copied ? t("اتنسخ — الصقه في أي شات") : fillNote ? t(COPY_FILL_NOTE) : t(copyLabels.idle)}
       aria-live="polite"
       aria-busy={copying}
       disabled={copying}
@@ -13409,6 +13441,7 @@ export const ShortcutCard = memo(function ShortcutCard({
         </>
       )}
     </button>
+    </span>
   );
 
   /* Compact density: copy is a crafted pill floating at the row's
@@ -13417,17 +13450,24 @@ export const ShortcutCard = memo(function ShortcutCard({
      height, in the exact same spot on every row, with air around
      it instead of a flat block welded to the card. The pin/edit
      ghosts stay with the title; copy stands on its own. */
+  /* DEADSHEEN (2026-12-04): same fix as the sidebar twin — data-tip
+     lived on this .btn-lux button, so the tooltip owned ::after and
+     the sheen never rendered. Tip moves to this wrapper (hugs the
+     button exactly); sweep lives on ::before via `sheen-before`. */
   const copyStrip = (
     <div className="flex shrink-0 items-center pe-2 ps-0.5 sm:pe-3 sm:ps-1">
+      <span
+        className="inline-flex"
+        data-tip={copied ? t("اتنسخ — الصقه في أي شات") : fillNote ? t(COPY_FILL_NOTE) : t(copyLabelsShort.idle)}
+      >
       <button
         type="button"
         aria-label={copied ? `${t(copyLabelsShort.done)} — ${item.title}` : fillNote ? `${t(COPY_FILL_NOTE)} — ${item.title}` : `${t(copyLabelsShort.idle)} — ${item.title}`}
-        data-tip={copied ? t("اتنسخ — الصقه في أي شات") : fillNote ? t(COPY_FILL_NOTE) : t(copyLabelsShort.idle)}
         aria-live="polite"
         aria-busy={copying}
         disabled={copying}
         onClick={doCopyClick}
-        className={`btn-lux flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3.5 py-2.5 text-sm font-bold sm:px-5 ${copied ? "btn-lux-success" : ""}`}
+        className={`btn-lux sheen-before flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3.5 py-2.5 text-sm font-bold sm:px-5 ${copied ? "btn-lux-success" : ""}`}
       >
         {copying ? (
           <>
@@ -13445,6 +13485,7 @@ export const ShortcutCard = memo(function ShortcutCard({
           </>
         )}
       </button>
+      </span>
     </div>
   );
 
@@ -13719,7 +13760,7 @@ export const ShortcutCard = memo(function ShortcutCard({
                       onDelete(item);
                     } else {
                       setConfirmingDelete(true);
-                      window.setTimeout(() => setConfirmingDelete(false), 3000);
+                      window.setTimeout(() => setConfirmingDelete(false), CONFIRM_ARMED_MS);
                     }
                   }}
                   className={`lux-btn card-action-danger ${confirmingDelete ? "card-action-danger-confirm" : ""}`}

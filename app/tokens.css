@@ -1282,6 +1282,15 @@ body:has(.sidebar-resize-active) { cursor: col-resize; user-select: none; }
   .btn-lux.royal-lux-rail::before,
   .btn-lux.sheen-before::before { transition: none; }
 }
+/* DEADSHEEN (2026-12-04): a `sheen-before` button keeps the
+   .btn-lux ::after sweep too — both pseudo-elements sweep
+   identically (measured on the preview: ::before and ::after
+   both translateX mid-hover), so the twin rendered a DOUBLE
+   wash, brighter than any other .btn-lux button. Kill ::after
+   here so every sheen-before button shows the single 0.26 wash
+   like the rest. The tooltip lives on the wrapper, never on the
+   button, so nothing else uses ::after on these buttons. */
+.btn-lux.sheen-before::after { content: none; }
 /* In the collapsed rail the tooltip is suppressed by design (the
    .sidebar-rail rule — a 72px rail cannot show a tooltip without
    clipping), so overflow:hidden here clips nothing visible: it only
