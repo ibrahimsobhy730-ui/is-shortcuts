@@ -6931,20 +6931,30 @@ function Workspace({
     return rank;
   }, [childFolders]);
   /* Polish (2026-12-01): memoize the visible slice — the bare
-     `.slice()` allocated a fresh array on every render, which broke
-     the `groups` memo below (it deps on visibleItems) and re-ran
-     the grouping on every keystroke. The grouped/flat switch also
-     reads the DEFERRED query now, so it flips with the deferred
-     render instead of on the urgent keystroke commit. */
+     `.slice()` allocated a fresh array on every render. The
+     `groups` memo reads the full (memoized) `displayList`, so it
+     re-runs only when the filtered list changes. The grouped/flat
+     switch also reads the DEFERRED query now, so it flips with the
+     deferred render instead of on the urgent keystroke commit. */
   const visibleItems = useMemo(
     () => displayList.slice(0, visibleCount),
     [displayList, visibleCount],
   );
   const groupedView = category === "الكل" && !searchActive && view === "default" && smartId === null;
+  /* FOLDER-COUNT (2026-12-04): groups MUST read the full
+     `displayList`, not the 30-item `visibleItems` slice — grouping
+     the slice made every folder's badge count only the replies
+     that fell inside the first 30 of the whole library («أسعار»
+     showed «3 رد» while the folder held 10+), and the per-group
+     «عرض المزيد» button never fired because the group thought it
+     had only 3. `displayList` is itself memoized, so the grouping
+     still re-runs only when the filtered list changes, never per
+     keystroke. The flat list keeps its own `visibleCount`
+     pagination below. */
   const groups = useMemo(() => {
     if (!groupedView) return [];
     const map = new Map<string, Shortcut[]>();
-    for (const s of visibleItems) {
+    for (const s of displayList) {
       const arr = map.get(s.category) ?? [];
       arr.push(s);
       map.set(s.category, arr);
@@ -6958,7 +6968,7 @@ function Workspace({
     return [...map.keys()]
       .sort((a, b) => rankOf(a) - rankOf(b) || a.localeCompare(b, "ar"))
       .map((name) => ({ name, items: map.get(name) ?? [] }));
-  }, [visibleItems, groupedView, folderRank]);
+  }, [displayList, groupedView, folderRank]);
 
   /* The folder pill row (owner's 2026-12-01 order: «خلي المجلدات
      بتاعت الردود تبقى هنا»): the same `category` control as the
