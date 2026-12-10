@@ -13681,7 +13681,7 @@ export const ShortcutCard = memo(function ShortcutCard({
                     aria-label={lang === "en" ? `Details of reply ${item.title}` : `تفاصيل رد ${item.title}`}
                     data-tip={t("فتح تفاصيل الرد")}
                     onClick={() => onSelect?.(item)}
-                    className={`lux-btn rounded-[4px] text-start hover:text-[var(--accent-strong)]${density === "grid" ? " clamp-2 max-w-full" : ""}`}
+                    className={`lux-btn rounded-[4px] text-start hover:text-[var(--accent-strong)]${density === "grid" ? " block w-full whitespace-normal" : ""}`}
                   >
                     <HighlightText text={item.title} query={highlight} />
                   </button>
