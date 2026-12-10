@@ -11,12 +11,18 @@
    - text + images (1–3)  → the images are composited into ONE PNG
                             (vertical stack) and written with the
                             text in ONE ClipboardItem({ "text/plain",
-                            "image/png" }) in ONE write(); the images
-                            are converted to PNG first (JPEG/WebP are
-                            not portable clipboard image types).
-                            Paste into WhatsApp Web / Chatwoot is
-                            EXPECTED to take the richest format —
-                            unverified live. */
+                            "text/html", "image/png" }) in ONE
+                            write(); the images are converted to PNG
+                            first (JPEG/WebP are not portable
+                            clipboard image types). The text/html
+                            part carries the text with the image
+                            embedded: verified live 2026-12-10 that
+                            a two-type item (text/plain + image/png)
+                            never pastes both together — a rich
+                            paste takes the image and drops the
+                            text (Google Docs; WhatsApp Web shows
+                            the image with an EMPTY caption), a
+                            plain paste takes the text only. */
 
 export type MediaRef = {
   id: number;

@@ -2144,14 +2144,20 @@ export type CopyResult = "copied" | "fill" | "failed";
    الخريطة تُبقي آخر 20 صورة فقط. */
 const pngBlobCache = new Map<string, Blob>();
 /* Copies text AND an image in ONE clipboard write — one
-   ClipboardItem carrying both "text/plain" and "image/png", so a
-   paste target that takes the richest format gets both. The image
-   is converted to PNG first (JPEG/WebP are not portable clipboard
-   image types). Split in two on purpose (zero-error requirement
-   2026-11-26): convertImageToPng prepares the PNG, and
-   writeTextWithImage does the single combined write — the button
-   flips only after THAT lands, so a paste can never get the text
-   without the image while the UI claims success. */
+   ClipboardItem carrying "text/plain", "text/html" (the text with
+   the image embedded) and "image/png". The image is converted to
+   PNG first (JPEG/WebP are not portable clipboard image types).
+   Split in two on purpose (zero-error requirement 2026-11-26):
+   convertImageToPng prepares the PNG, and writeTextWithImage
+   does the single combined write — the button flips only after
+   THAT lands, so a paste can never get the text without the image
+   while the UI claims success. The text/html part is there because
+   a two-type item (text/plain + image/png) was VERIFIED live
+   2026-12-10 to never paste both together: a rich paste takes
+   the image and drops the text, a plain paste takes the text
+   only. A rich target that takes HTML pastes text + image
+   together as one block; text-only targets still get text/plain
+   and image targets still get image/png. */
 async function convertImageToPng(imageUrl: string): Promise<Blob | null> {
   const hit = pngBlobCache.get(imageUrl);
   if (hit) return hit;
@@ -2240,13 +2246,46 @@ async function convertImagesToPng(imageUrls: string[]): Promise<Blob | null> {
   }
 }
 
+/* HTML representation for the same combined write: the reply
+   text with the image embedded (data: URL), so a rich paste
+   carries text + image together as one block. */
+function escapeHtmlCopy(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(
+      null,
+      bytes.subarray(i, i + CHUNK) as unknown as number[],
+    );
+  }
+  return `data:${blob.type};base64,${btoa(bin)}`;
+}
+
 async function writeTextWithImage(text: string, png: Blob): Promise<boolean> {
   try {
-    const item = new ClipboardItem({
+    const data: Record<string, Blob> = {
       "text/plain": new Blob([text], { type: "text/plain" }),
       "image/png": png,
-    });
-    await navigator.clipboard.write([item]);
+    };
+    try {
+      const dataUrl = await blobToDataUrl(png);
+      data["text/html"] = new Blob(
+        [
+          `<div dir="auto">${escapeHtmlCopy(text).split("\n").join("<br>")}<br><img src="${dataUrl}" alt=""></div>`,
+        ],
+        { type: "text/html" },
+      );
+    } catch {
+      /* The HTML representation is a bonus — without it the write
+         is exactly the old text+image item. */
+    }
+    await navigator.clipboard.write([new ClipboardItem(data)]);
     return true;
   } catch {
     return false;
