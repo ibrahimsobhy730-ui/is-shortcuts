@@ -142,9 +142,9 @@ export const STEPS: GuideStep[] = [
     titleAr: "اختار المجلد المفكوك واضغط Select Folder",
     titleEn: "Select the Extracted Folder",
     descAr:
-      "حدد المجلد اللي فكّيت ضغطه (is-shortcuts-extension) واضغط Select Folder. مبروك! الإضافة اشتغلت وتقدر تثبّت أيقونتها من علامة الدبوس (📌).",
+      "حدد المجلد اللي فكّيت ضغطه (is-shortcuts-extension-v3.6) واضغط Select Folder. مبروك! الإضافة اشتغلت وتقدر تثبّت أيقونتها من علامة الدبوس (📌).",
     descEn:
-      "Highlight the extracted folder (is-shortcuts-extension) and click Select Folder. Done! Pin its icon (📌) to keep it handy.",
+      "Highlight the extracted folder (is-shortcuts-extension-v3.6) and click Select Folder. Done! Pin its icon (📌) to keep it handy.",
     tipAr: "لو لقيت جوه المجلد مجلد تاني بنفس الاسم وملف manifest.json جواه، ادخل جواه واضغط Select Folder.",
     tipEn: "If there is a nested folder containing manifest.json, open it first then click Select Folder.",
     visualType: "image",
@@ -471,7 +471,7 @@ export function ExtensionInstallGuide({
                     <FolderOpen className="h-6 w-6" />
                   </div>
                   <span dir="ltr" className="mt-2 font-mono text-[11px] font-bold text-[var(--text)]">
-                    is-shortcuts-extension
+                    is-shortcuts-extension-v3.6
                   </span>
                   <span className="mt-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-bold text-[var(--success)]">
                     {isEn ? "3. Ready Folder ✓" : "٣. المجلد الجاهز ✓"}
