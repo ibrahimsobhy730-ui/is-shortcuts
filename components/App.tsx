@@ -7085,6 +7085,33 @@ function Workspace({
   }, [lang]);
   const [pillFade, setPillFade] = useState({ start: false, end: false });
   const pillFadeRef = useRef({ start: false, end: false });
+  /* The folder row is the sticky bar (owner, 2026-12-11:
+     «المجلدات هي اللي تنزل معايا»). At rest it is transparent —
+     the plain row it always was; once it sticks under the
+     floating header capsule it becomes a matching floating
+     glass capsule strip (.is-stuck in tokens.css). A 1px
+     sentinel above the row + IntersectionObserver flips the
+     state — no scroll listener, no per-frame work. 88px =
+     header capsule bottom (12px float offset + 68px capsule)
+     + an 8px breathing gap. */
+  const [folderBarStuck, setFolderBarStuck] = useState(false);
+  const folderSentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = folderSentinelRef.current;
+    if (!el) {
+      setFolderBarStuck(false);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setFolderBarStuck(!entry.isIntersecting && entry.boundingClientRect.top < 88);
+      },
+      { rootMargin: "-88px 0px 0px 0px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [section]);
   const pillSuppressClickRef = useRef(false);
   const updatePillFade = useCallback(() => {
     const el = pillRowRef.current;
@@ -8475,12 +8502,13 @@ function Workspace({
               the header; the filter bar below scrolls away. It
               lives OUTSIDE the toolbar section so sticky has the
               full column height to travel in. */}
-          <div className="folder-sticky-bar header-blur sticky top-[68px] z-30 -mx-4 mt-1 px-4 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div ref={folderSentinelRef} aria-hidden="true" className="h-px" />
+          <div className={`folder-sticky-bar sticky top-[88px] z-30 mt-1 rounded-full border border-transparent px-2 py-2 ${folderBarStuck ? "is-stuck" : ""}`}>
             <div
               id="folder-pill-row"
               ref={pillRowRef}
               data-hover-autoscroll
-              className="no-scrollbar -mb-14 flex cursor-grab select-none gap-1.5 overflow-x-auto pb-16 active:cursor-grabbing"
+              className={`no-scrollbar pill-row-mask -mb-14 flex cursor-grab select-none gap-1.5 overflow-x-auto pb-16 active:cursor-grabbing ${pillFade.start ? "mf-start" : ""} ${pillFade.end ? "mf-end" : ""}`}
               role="group"
               aria-label={t("مجلدات الردود")}
               onPointerDown={onPillRowPointerDown}
@@ -8526,8 +8554,6 @@ function Workspace({
               );
             })}
             </div>
-            <span aria-hidden="true" className={`pill-fade pill-fade-start${pillFade.start ? " pill-fade-on" : ""}`} />
-            <span aria-hidden="true" className={`pill-fade pill-fade-end${pillFade.end ? " pill-fade-on" : ""}`} />
           </div>
 
         {/* Filter bar — ONE glass row under the folder bar; it

@@ -6282,42 +6282,44 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
 .clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---- 8) Folder pill row: the fades that say «there's more».
-   Soft page-colour gradients pinned to the row's two ends,
-   visible only while that side still has folders past the edge
-   (the .pill-fade-on class is driven by the row's scroll
-   position, see App.tsx). They never catch the pointer. ---- */
-.pill-fade {
-  position: absolute;
-  top: 0;
-  height: 2.25rem;
-  width: 2.75rem;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  z-index: 1;
+   A mask on the scroll row itself (2026-12-11), so pills
+   dissolve into whatever is behind them — the page ground at
+   rest, the glass capsule strip when the row is stuck under
+   the header. (The old solid page-colour gradient patches
+   showed as hard rectangles over the glass.) --mf-left and
+   --mf-right are the fade widths on each physical side;
+   mf-start/mf-end map the logical sides per direction, driven
+   by the row's scroll position (see App.tsx). Registered as
+   <length> so the fades animate. ---- */
+@property --mf-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --mf-right { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.pill-row-mask {
+  --mf-left: 0px;
+  --mf-right: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent, black var(--mf-left), black calc(100% - var(--mf-right)), transparent);
+  mask-image: linear-gradient(to right, transparent, black var(--mf-left), black calc(100% - var(--mf-right)), transparent);
+  transition: --mf-left 200ms cubic-bezier(0.22, 1, 0.36, 1), --mf-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.pill-fade-start { inset-inline-start: 0; }
-.pill-fade-end { inset-inline-end: 0; }
-[dir="rtl"] .pill-fade-start { background: linear-gradient(to left, var(--bg), transparent); }
-[dir="rtl"] .pill-fade-end { background: linear-gradient(to right, var(--bg), transparent); }
-[dir="ltr"] .pill-fade-start { background: linear-gradient(to right, var(--bg), transparent); }
-[dir="ltr"] .pill-fade-end { background: linear-gradient(to left, var(--bg), transparent); }
-.pill-fade-on { opacity: 1; }
+[dir="rtl"] .mf-start { --mf-right: 2.75rem; }
+[dir="rtl"] .mf-end { --mf-left: 2.75rem; }
+[dir="ltr"] .mf-start { --mf-left: 2.75rem; }
+[dir="ltr"] .mf-end { --mf-right: 2.75rem; }
 
-/* The folder row is the sticky bar (2026-12-11): its wrapper
-   carries py-2 + full-bleed px, so the edge fades sit over the
-   pill row itself, not the wrapper's padding. */
-.folder-sticky-bar .pill-fade { top: 0.5rem; }
-.folder-sticky-bar .pill-fade-start { inset-inline-start: 1rem; }
-.folder-sticky-bar .pill-fade-end { inset-inline-end: 1rem; }
-@media (min-width: 640px) {
-  .folder-sticky-bar .pill-fade-start { inset-inline-start: 1.5rem; }
-  .folder-sticky-bar .pill-fade-end { inset-inline-end: 1.5rem; }
+/* The sticky folder bar (2026-12-11): transparent at rest —
+   the plain row it always was; once stuck under the floating
+   header capsule it becomes a matching floating glass capsule
+   strip (.is-stuck, flipped by a sentinel observer in App.tsx). */
+.folder-sticky-bar {
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-@media (min-width: 1024px) {
-  .folder-sticky-bar .pill-fade-start { inset-inline-start: 2rem; }
-  .folder-sticky-bar .pill-fade-end { inset-inline-end: 2rem; }
+.folder-sticky-bar.is-stuck {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(1.55);
+  backdrop-filter: blur(20px) saturate(1.55);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-2);
 }
+
 
 /* ---- UI clarity bundle (2026-12-02): folder icons in the pill
    row animate. The icon lifts on hover and pops once when its
