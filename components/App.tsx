@@ -8458,6 +8458,8 @@ function Workspace({
             {/* Bulk add lives in the sidebar («إضافة جماعية») — no
                 second button here. */}
           </div>
+        </section>
+
           {/* Folder pill row — the reply folders, HERE (owner's
               2026-12-01 order, from his screenshot of this row):
               one horizontal scrollable strip under the toolbar, in
@@ -8467,8 +8469,13 @@ function Workspace({
               as the tree — one control, not two. The row scrolls
               with the mouse wheel and by dragging (see the
               pill-row scroll logic by folderPills); the two fades
-              mark the sides that still have folders past the edge. */}
-          <div className="relative mt-3">
+              mark the sides that still have folders past the edge.
+              STICKY since 2026-12-11 (owner: «المجلدات هي اللي
+              تنزل معايا»): the row travels with the scroll under
+              the header; the filter bar below scrolls away. It
+              lives OUTSIDE the toolbar section so sticky has the
+              full column height to travel in. */}
+          <div className="folder-sticky-bar header-blur sticky top-[68px] z-30 -mx-4 mt-1 px-4 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
             <div
               id="folder-pill-row"
               ref={pillRowRef}
@@ -8522,10 +8529,11 @@ function Workspace({
             <span aria-hidden="true" className={`pill-fade pill-fade-start${pillFade.start ? " pill-fade-on" : ""}`} />
             <span aria-hidden="true" className={`pill-fade pill-fade-end${pillFade.end ? " pill-fade-on" : ""}`} />
           </div>
-        </section>
 
-        {/* Filter bar — ONE sticky glass row under the header:
-            four primary view pills with counters riding a sliding
+        {/* Filter bar — ONE glass row under the folder bar; it
+            scrolls away with the page (the FOLDER row above is
+            the sticky one — owner's 2026-12-11 order). Four
+            primary view pills with counters riding a sliding
             accent thumb, the remaining views gathered in a «المزيد»
             popover, the combinable «فلاتر» merged into the same
             row, and the density segmented control (its own sliding
@@ -8533,7 +8541,7 @@ function Workspace({
             scrolls sideways under faded edges. Every control drives
             the same view/filter state as before — only the
             arrangement changed. */}
-        <div className="header-blur modern-switcher sticky top-[68px] z-30 -mx-4 mt-5 px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="header-blur modern-switcher -mx-4 mt-3 px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="filter-scroll overflow-x-auto pb-20 -mb-[72px]">
             <div className="flex w-max items-center gap-1.5">
               <div ref={pillTrackRef} className="relative flex items-center gap-1">

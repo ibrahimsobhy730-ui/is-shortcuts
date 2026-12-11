@@ -6304,6 +6304,21 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
 [dir="ltr"] .pill-fade-end { background: linear-gradient(to left, var(--bg), transparent); }
 .pill-fade-on { opacity: 1; }
 
+/* The folder row is the sticky bar (2026-12-11): its wrapper
+   carries py-2 + full-bleed px, so the edge fades sit over the
+   pill row itself, not the wrapper's padding. */
+.folder-sticky-bar .pill-fade { top: 0.5rem; }
+.folder-sticky-bar .pill-fade-start { inset-inline-start: 1rem; }
+.folder-sticky-bar .pill-fade-end { inset-inline-end: 1rem; }
+@media (min-width: 640px) {
+  .folder-sticky-bar .pill-fade-start { inset-inline-start: 1.5rem; }
+  .folder-sticky-bar .pill-fade-end { inset-inline-end: 1.5rem; }
+}
+@media (min-width: 1024px) {
+  .folder-sticky-bar .pill-fade-start { inset-inline-start: 2rem; }
+  .folder-sticky-bar .pill-fade-end { inset-inline-end: 2rem; }
+}
+
 /* ---- UI clarity bundle (2026-12-02): folder icons in the pill
    row animate. The icon lifts on hover and pops once when its
    pill becomes the active folder. Transform/opacity only — the
