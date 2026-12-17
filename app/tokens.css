@@ -5548,16 +5548,21 @@ button[class*="bg-[var(--accent)]"][class*="hover:bg-[var(--accent-strong)]"]:di
    added Nov 27 22:36+). These rules style ONLY the extension showcase/guide
    (components/ExtensionShowcase.tsx + ExtensionInstallGuide.tsx) — the video
    chip, the filmstrip, the ink slab and the 6-step guide accordion. Copied
-   verbatim from the live tree's tokens.css (incl. the STEP 1 fix: the chip sits
-   64px above the video's bottom edge so it never covers the native controls).
+   verbatim from the live tree's tokens.css (incl. the STEP 1 fix — the
+   chip no longer floats over the video at all: it was absolute at bottom
+   64px and covered the burned-in caption bar (verified live at 0:11/0:18);
+   since 2026-12-17 round 3 it is a static row in the player's black strip
+   below the video, so it never covers any frame or the native controls).
    The variables they use (--border, --surface, --accent, --accent-soft,
    --accent-strong, --trig-pill-bg, --ink, --text) already exist in this file. */
 .legend-ext-video { border-radius: 28px; }
 .legend-ext-chip {
-  position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%);
-  /* bottom 64px (was 16px): the chip floated on the native video
-     controls bar and covered the middle of the seek timeline. */
+  /* Static row in the player's black strip BELOW the video (round 3,
+     2026-12-17): it used to float absolute at bottom 64px over the
+     video's lower edge and covered the burned-in caption bar. */
+  position: static;
   display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  width: max-content; margin: 12px auto;
   background: rgb(255 255 255 / 0.14); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgb(255 255 255 / 0.25); color: #fff; border-radius: 999px;
   padding: 10px 18px; font-size: 13px; font-weight: 800; text-decoration: none;

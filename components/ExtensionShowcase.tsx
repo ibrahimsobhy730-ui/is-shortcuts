@@ -95,17 +95,17 @@ export function ExtensionShowcase({ lang }: { lang: "ar" | "en" }) {
           : "استخدم اختصاراتك من أي صفحة في كروم — التثبيت في أقل من دقيقة."}
       </h1>
 
-      {/* VIDEO — the hero, inside the gold theatre stage. The
-          floating glass chip overlays its lower edge: download
-          · version · free · Chrome. */}
+      {/* VIDEO — the hero, inside the gold theatre stage. The glass
+          download chip sits in the player's black strip BELOW the video
+          (never over the frame): download · version · free · Chrome. */}
       <div className="gt-stage mt-10">
         <div className="gt-player relative overflow-hidden bg-black">
           <video
             ref={videoRef}
             controls
             preload="metadata"
-            poster="/extension-guide-poster-v3.jpg"
-            src="/extension-guide-gold-theatre-2026-12-17.mp4"
+            poster="/extension-guide-poster-v4.jpg"
+            src="/extension-guide-gold-theatre-2026-12-17-r3.mp4"
             onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 70)}
             className="aspect-video w-full bg-black"

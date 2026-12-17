@@ -9785,8 +9785,8 @@ function Workspace({
           <div className="grid gap-5 px-5 pb-5 pt-4 sm:px-6 sm:pb-6 lg:grid-cols-[1.15fr_1fr]">
             <div className="min-w-0">
               <VideoFacade
-                src="/extension-guide-gold-theatre-2026-12-17.mp4"
-                poster="/extension-guide-poster-v3.jpg"
+                src="/extension-guide-gold-theatre-2026-12-17-r3.mp4"
+                poster="/extension-guide-poster-v4.jpg"
                 label={lang === "en" ? "Extension install video — 70 seconds" : "فيديو تثبيت الإضافة — ٧٠ ثانية"}
                 duration="70s"
                 gold
