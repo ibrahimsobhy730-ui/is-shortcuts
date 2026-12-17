@@ -9634,7 +9634,7 @@ function Workspace({
                             onClick={() =>
                               setTreeOpen((p) => ({ ...p, [`c:${g.name}`]: !gOpen }))
                             }
-                            className="lux-btn flex min-w-0 flex-1 items-center gap-2.5 rounded-[12px] py-0.5 pe-1.5 ps-0.5 hover:bg-[var(--surface-hover)]"
+                            className="lux-btn flex min-w-0 items-center gap-2.5 rounded-[12px] py-0.5 pe-1.5 ps-0.5 hover:bg-[var(--surface-hover)]"
                           >
                             <span className="tree-chevron flex text-[var(--faint)]" data-open={gOpen}>
                               <Icon d={chevDir} size={16} />
@@ -9785,8 +9785,8 @@ function Workspace({
           <div className="grid gap-5 px-5 pb-5 pt-4 sm:px-6 sm:pb-6 lg:grid-cols-[1.15fr_1fr]">
             <div className="min-w-0">
               <VideoFacade
-                src="/extension-guide-gold-theatre-2026-12-04.mp4"
-                poster="/extension-guide-poster-v2.jpg"
+                src="/extension-guide-gold-theatre-2026-12-17.mp4"
+                poster="/extension-guide-poster-v3.jpg"
                 label={lang === "en" ? "Extension install video — 70 seconds" : "فيديو تثبيت الإضافة — ٧٠ ثانية"}
                 duration="70s"
                 gold

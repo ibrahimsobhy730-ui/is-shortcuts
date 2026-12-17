@@ -5072,6 +5072,22 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
   .bottom-nav [aria-current="page"] svg.lucide { transform: none; }
 }
 
+/* الزر الأساسي وهو معطّل: بلا تدرّج ولا توهّج ولا رفع — رمادي
+   باهت بوضوح (2026-12-17): التدرّج الذهبي كان يغطّي لون
+   التعطيل لأن background-image تُرسم فوق background-color،
+   وقاعدة tokens.css غير المُطبَّقة (بلا @layer) تتغلّب على
+   أدوات Tailwind المُطبَّقة مهما كان ترتيبها — فالإصلاح هنا
+   في نفس الطبقة وبنفس المحدد، وبعد كل قواعد التحويم. */
+button[class*="bg-[var(--accent)]"][class*="hover:bg-[var(--accent-strong)]"]:disabled {
+  background-image: none;
+  background-color: var(--surface-alt);
+  color: var(--faint);
+  box-shadow: none;
+  filter: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
 /* ============================================================
    أيقونة الاختصار المتحركة — TriggerIcon
    (إعادة تصميم 2026-11-26 — حكم المالك: شكل ⌘ المفتاح ولونه
