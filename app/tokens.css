@@ -5692,6 +5692,22 @@ div[class*="-mb-9"] > button[class*="bg-[var(--accent)]"] {
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .video-facade:hover .gt-facade-medallion { transform: scale(1.07); }
 }
+/* GOLD THEATRE facade (home extension, 2026-12-17): the poster's
+   title is CENTRED, so the centred 72px medallion sat on top of
+   it («إضافة IS [▶] Shortcuts للمتصفح» + part of the subtitle) —
+   the same defect the 2026-12-03 mobile fix docked away at phone
+   widths. Dock the medallion to the poster's bottom PHYSICAL-left
+   corner at every width, so the title, subtitle and centre pill
+   all stay fully visible. The duration badge sits at the physical
+   right, so the two never collide. Scoped to .gt-player, so the
+   explainer facade keeps its centred medallion. */
+.gt-player .video-facade-play {
+  direction: ltr;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding-bottom: 8px;
+  padding-inline-start: 12px;
+}
 /* Live progress bar (showcase) — gold fill, chapter ticks,
    glowing handle; click seeks. Fill grows from the inline
    start (right in RTL, left in LTR). */

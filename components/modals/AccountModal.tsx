@@ -164,7 +164,7 @@ export function AccountModal({
                 nameMut.mutate();
               }}
               disabled={nameMut.isPending || name.trim() === user.name}
-              className="lux-btn shrink-0 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] hover:text-[var(--bg)] disabled:opacity-50"
+              className="lux-btn shrink-0 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2.5 font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] hover:text-[var(--bg)] disabled:cursor-not-allowed disabled:bg-[var(--surface-alt)] disabled:text-[var(--faint)] disabled:shadow-none"
             >
               {nameMut.isPending ? "بيتحفظ…" : "حفظ"}
             </button>

@@ -104,7 +104,7 @@ export function ExtensionShowcase({ lang }: { lang: "ar" | "en" }) {
             ref={videoRef}
             controls
             preload="metadata"
-            poster="/extension-guide-poster.jpg"
+            poster="/extension-guide-poster-v2.jpg"
             src="/extension-guide-gold-theatre-2026-12-04.mp4"
             onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 70)}
