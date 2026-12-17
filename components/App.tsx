@@ -9634,7 +9634,7 @@ function Workspace({
                             onClick={() =>
                               setTreeOpen((p) => ({ ...p, [`c:${g.name}`]: !gOpen }))
                             }
-                            className="lux-btn flex min-w-0 items-center gap-2.5 rounded-[12px] py-0.5 pe-1.5 ps-0.5 hover:bg-[var(--surface-hover)]"
+                            className="lux-btn flex min-w-0 flex-1 items-center gap-2.5 rounded-[12px] py-0.5 pe-1.5 ps-0.5 hover:bg-[var(--surface-hover)]"
                           >
                             <span className="tree-chevron flex text-[var(--faint)]" data-open={gOpen}>
                               <Icon d={chevDir} size={16} />
@@ -9642,19 +9642,11 @@ function Workspace({
                             <span style={gFolder ? folderColorStyle(gFolder) : undefined} className={`folder-bar-icon ${gFolder ? folderColorClass(gFolder) : folderHueClass(g.name)}`}>
                               {gFolder ? <FolderGlyph folder={gFolder} size={20} /> : <Icon d={categoryMeta(g.name).icon} size={20} />}
                             </span>
-                            <h2 className="folder-bar-title min-w-0 truncate">{g.name}</h2>
-                            {/* The count rides right after the title
-                                (2026-12-17): the title button is
-                                flex-1, so a count left outside it
-                                sat at the far end — on short names
-                                like «عام» that left a wide empty
-                                dark stretch between title and badge.
-                                Hugging the title keeps every folder
-                                row consistent. */}
-                            <span className="folder-bar-count">
-                              {lang === "en" ? `${g.items.length} replies` : `${g.items.length} رد`}
-                            </span>
+                            <h2 className="folder-bar-title truncate">{g.name}</h2>
                           </button>
+                          <span className="folder-bar-count">
+                            {lang === "en" ? `${g.items.length} replies` : `${g.items.length} رد`}
+                          </span>
                           <span aria-hidden="true" className="w-2 shrink-0" />
                           <button
                             type="button"
